@@ -42,7 +42,7 @@ HuggingFace. What's left:
 ## Part 2 — What's left in the PROJECT
 
 ### The one thing that matters most
-- [ ] 💳 **First live-model run.** The entire system has only ever run on the stub or local Ollama — *never against a real frontier model*. One real market scan on Sonnet (a few cents) converts "architecturally complete" into "proven." This is the biggest validation gap. **Unblocked 2026-11-16:** the `claude_code` backend runs on the Claude plan (`HIVE_MODEL_BACKEND=claude_code`); a funded API key is only needed later.
+- [x] 💳 **First live-model run: done 2026-11-24.** The entire system has only ever run on the stub or local Ollama — *never against a real frontier model*. One real market scan on Sonnet (a few cents) converts "architecturally complete" into "proven." This is the biggest validation gap. **Unblocked 2026-11-16:** the `claude_code` backend runs on the Claude plan (`HIVE_MODEL_BACKEND=claude_code`); a funded API key is only needed later.
   - **First live scans ran 2026-11-16, and neither finished.** The request was the broad "viable apps" one. Both runs escalated on the per-job cap.
     - Run 1 stopped at $0.41 against the $0.32 cap.
     - Run 2 ran after fixing three bugs: the call that crossed the cap was missing from the trace, research never received the SOP, and briefs claimed web sources they didn't use. With the scan cap raised to $0.75, it stopped at $0.78.
@@ -52,7 +52,12 @@ HuggingFace. What's left:
     - Research made 14 searches for $0.37 and wrote a good brief. Three candidates: a local-network companion for Bambu Lab 3D printers, a PDF sewing-pattern library, and a pay-once knit counter.
     - It still escalated, at $0.99. The cause: **review showed Opus only the first 4,000 characters** of the 11.7k-character brief. Opus called it "cut off" and sent it back, and the rework crossed the cap. Run 2's rework had the same cause.
     - **Fixed:** the reviewer now sees up to 40k characters, with an explicit note if anything is ever cut, and the trace records the reviewer's feedback.
-  - **Next:** rerun the hobby-tools scan once the daily cap resets. Without a false rework, a scan should cost about $0.55.
+  - **Rerun completed 2026-11-24 (job_291241cb1ea1, $0.53; approved 2026-11-26 and filed to `outputs/market_scan/`).**
+    - Research made 13 searches for $0.33, and both reviews passed first time.
+    - The shortlist has two weak-to-moderate leads: a miniature paint inventory with a current catalog, and a filament/spool tracker with iPhone-friendly QR labels.
+    - It honestly reports thin evidence: Reddit was inaccessible and review quotes are unverified.
+    - Leads differ between runs (the 11-17 run's Bambu companion didn't reappear), so treat one scan as a sample, not the answer.
+  - **Small gap:** the shortlist reviewer isn't given the SOP's template ("follows the structure below"), so it judges structure from the document itself.
   - **Gap:** an agent can't escalate "too vague" mid-step; it can only write a brief that then goes to review.
   - ~~**Gap:** the daily brake only checks at job start~~ Fixed 2026-11-17: a job can spend only what's left of the day.
 - [ ] 💳 The PRD's actual **P0 exit bar** is unmet: "10 real jobs, ≤2 owner touches each, zero ungated actions, cost in class" — needs real models + a real business + real volume. The machine is done; the *proving* isn't.
