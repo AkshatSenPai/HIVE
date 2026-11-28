@@ -71,9 +71,15 @@ Write one post pack with exactly these five parts, in this order:
 3. **On-screen text:** the text for each shot, at most about 8 words per
    screen.
 4. **Caption:** 2–5 short lines in the owner's voice, using the real
-   numbers. It must mention the waitlist or the founding offer (₹999/year in
-   India or $29.99/year abroad for the first 500), and its last line is
-   "Comment STATURA".
+   numbers. It must mention the waitlist or the founding offer, and its last
+   line is "Comment STATURA". State the offer exactly:
+   - The first 500 **subscribers** pay ₹999/year in India or $29.99/year
+     abroad, and keep that price while they stay subscribed.
+   - Joining the waitlist gets them in line early; it doesn't lock the price
+     by itself.
+
+   A safe line: "The first 500 subscribers get the founding price, ₹999/year
+   or $29.99/year, for as long as they stay. Waitlist's open."
 5. **Hashtags:** 5–10. Mix broad fitness tags with goal-physique ones. No
    anime character or series names.
 

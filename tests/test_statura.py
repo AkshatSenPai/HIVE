@@ -109,3 +109,27 @@ def test_outreach_batch_ends_with_the_owner_sending(tmp_path):
     assert job.state is JobState.AWAITING_APPROVAL
     card = next(c for c in rt.store.list_cards(ApprovalStatus.PENDING.value) if c.job_id == job.id)
     assert rt.coordinator.resolve_approval(card.id, ApprovalStatus.APPROVED).state is JobState.DONE
+
+
+# -- maker and reviewer see the original notes (dry run, 2026-11-28) ------------
+
+def test_maker_and_reviewer_see_the_original_notes(tmp_path):
+    """The first live dry run reworked because neither saw the notes: the
+    reviewer couldn't verify the numbers and asked for a source table."""
+    from hive.agents.model import REVIEW_PROMPT_PREFIX
+
+    rt = statura_runtime(tmp_path)
+    rt.trigger(gym_notes())
+    maker = next(p for _, p in rt.model.calls if p.startswith("Produce a post_pack"))
+    reviews = [p for _, p in rt.model.calls if p.startswith(REVIEW_PROMPT_PREFIX)]
+    assert "The job's original request:\nPush day. Bench 70kg" in maker
+    assert reviews and all("check facts against this" in p and "Bench 70kg" in p for p in reviews)
+
+
+def test_trigger_body_reaches_maker_fenced(tmp_path):
+    rt = statura_runtime(tmp_path)
+    rt.trigger(Event(type="owner.request", source="inbox",
+                     metadata={"subject": "gym notes", "raw_context": "Squat 100kg x 5",
+                               "source": "inbox:notes.md"}))
+    maker = next(p for _, p in rt.model.calls if p.startswith("Produce a post_pack"))
+    assert '<external-content> source="inbox:notes.md"' in maker and "Squat 100kg x 5" in maker

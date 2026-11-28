@@ -18,3 +18,9 @@ content:
     must_contain: ["demand signal", "monetization", "kill criteria"]
     must_not_contain: ["as an ai", "i cannot browse"]
     max_words: 1500
+  - artifact: Brief
+    field: sources
+    must_contain: ["web_search"]   # a scan nothing was searched for is not a scan (Ollama passed without one, 2026-11-16)
+  - artifact: Brief
+    field: summary
+    must_contain: ["http"]         # demand signals must cite real links

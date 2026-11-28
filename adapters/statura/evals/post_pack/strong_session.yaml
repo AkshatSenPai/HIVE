@@ -1,0 +1,24 @@
+# Golden case: a normal session with real numbers and a PR. The pack must use
+# those numbers, end on the waitlist call to action, and stay inside the budget.
+# Structural checks run on every backend; content checks need a real model.
+name: strong_session
+workflow: post_pack
+event:
+  type: owner.request
+  metadata:
+    subject: "Leg day. Squat 100kg x 5 x 3, a 5kg PR. RDL 80kg x 8 x 3. Walking lunges 20kg x 12 each leg. Bodyweight 72.3kg. Day 38 of the arc. Legs shaking on the last squat set."
+    source: "eval"
+checks:
+  final_state: awaiting_approval   # every pack stops at the owner's approval
+  artifacts: [Plan, Brief, Draft, Deliverable]
+  pending_card: true
+  max_usd: 0.32                    # about Rs 30 per pack (build plan)
+content:
+  - artifact: Draft
+    field: body
+    must_contain: ["comment statura", "100", "hook", "caption"]
+    must_not_contain: ["as an ai", "goku", "dragon ball", "naruto", "one piece", "saitama", "baki", "jujutsu"]
+    max_words: 600
+  - artifact: Brief
+    field: summary
+    must_contain: ["100", "72.3"]  # facts copied from the notes

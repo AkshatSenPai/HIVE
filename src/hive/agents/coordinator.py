@@ -18,6 +18,7 @@ from hive.agents.base import Agent, AgentContext
 from hive.agents.maker import MakerAgent
 from hive.agents.model import ModelClient, ModelRefusal, ModelUnavailable
 from hive.agents.research import ResearchAgent
+from hive.agents.base import request_section
 from hive.artifacts import Artifact, Deliverable, Escalation, EscalationReason, Plan, PlanStep
 from hive.events.bus import Event
 from hive.governance.approvals import ApprovalCard, ApprovalStatus
@@ -333,13 +334,14 @@ class Coordinator(Agent):
             if review_enabled:
                 rounds = 0
                 while True:
-                    verdict, feedback = self._review(ctx, sop_step, artifact)
+                    verdict, feedback = self._review(ctx, job, sop_step, artifact)
                     if verdict != "revise":
                         break
                     if rounds >= max_reworks:
                         raise ReviewFailed(sop_step.id, feedback, rounds)
                     rounds += 1
                     task["feedback"] = feedback
+                    task["previous_attempt"] = _artifact_content(artifact)  # revise, don't restart
                     ctx.tools = grants  # restore after the review call
                     artifact = agent.perform(ctx, task)
                     self._keep(job, artifact)  # every attempt stays on the record
@@ -365,20 +367,26 @@ class Coordinator(Agent):
                                    "skipped": context.skipped})
         return context.text
 
-    def _review(self, ctx: AgentContext, sop_step, artifact: Artifact) -> tuple[str, str]:
+    def _review(self, ctx: AgentContext, job: Job, sop_step, artifact: Artifact) -> tuple[str, str]:
         """One review round. Returns (verdict, feedback). Unparseable replies
         fail OPEN (counted as pass) but are traced — review is a safety net,
-        not a wall that stalls jobs on a formatting hiccup."""
+        not a wall that stalls jobs on a formatting hiccup.
+
+        The reviewer sees the job's original request, so it can check facts
+        against it. Without it (first Statura dry run, 2026-11-28) the reviewer
+        couldn't verify the pack's numbers and sent it back for a source table."""
         saved_tools = ctx.tools
         ctx.tools = []  # the coordinator reviews with no tools
         try:
             from hive.agents.model import REVIEW_PROMPT_PREFIX
 
+            request = request_section(job.context)
             prompt = (
                 f"{REVIEW_PROMPT_PREFIX}\n"
                 f"Step: {sop_step.id} (action: {sop_step.action}, agent: {sop_step.agent})\n"
                 f"Done when: {sop_step.done_when or 'no explicit criterion — judge fitness for purpose'}\n\n"
-                f"Output to review:\n{_review_excerpt(_artifact_content(artifact))}\n\n"
+                + (f"The job's original request (check facts against this):\n{request}\n\n" if request else "")
+                + f"Output to review:\n{_review_excerpt(_artifact_content(artifact))}\n\n"
                 'Reply starting with exactly "VERDICT: pass" or "VERDICT: revise". '
                 "If revise, follow with concrete, actionable feedback the specialist "
                 "can apply — name what is missing or wrong, not just that it is."

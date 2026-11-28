@@ -13,8 +13,37 @@ from dataclasses import dataclass, field
 from hive.actions.registry import ToolNotPermitted
 from hive.artifacts import Artifact, Escalation, EscalationReason
 from hive.agents.model import ModelClient, ModelRefusal, ModelResponse, ModelUnavailable
+from hive.fencing import fence
 from hive.observability.trace import TraceWriter
 from hive.policy.budgets import Budget, KillSwitch
+
+
+def request_section(context: dict) -> str:
+    """The job's original request: the subject (owner-typed or sanitized),
+    then any trigger body, always fenced. The Maker writes from it and the
+    reviewer checks facts against it, not only against a summary of it."""
+    parts = []
+    if subject := str(context.get("subject", "")).strip():
+        parts.append(subject)
+    if raw := str(context.get("raw_context", "")).strip():
+        parts.append(fence(raw, source=str(context.get("source", "trigger"))))
+    return "\n\n".join(parts)
+
+
+def rework_section(task: dict) -> str:
+    """What a specialist sees on a rework: its previous attempt plus the
+    reviewer's feedback. Without the previous attempt it rewrites from scratch
+    and can drift, or leave notes to the reviewer inside the deliverable
+    (Statura dry run, 2026-11-28). Internal and trusted, so not fenced."""
+    feedback = task.get("feedback")
+    if not feedback:
+        return ""
+    text = ""
+    if previous := task.get("previous_attempt"):
+        text += ("\n\nYour previous attempt. Revise this one: keep what the reviewer accepted, "
+                 "change what they flagged, and output only the revised deliverable, with no "
+                 f"notes to the reviewer:\n{previous}")
+    return text + f"\n\nReviewer feedback on your previous attempt — address all of it:\n{feedback}"
 
 
 @dataclass

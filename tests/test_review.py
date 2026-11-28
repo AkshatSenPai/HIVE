@@ -65,6 +65,9 @@ def test_revise_triggers_rework_then_passes(tmp_path):
     # the specialist actually saw the feedback
     rework_prompts = [p for _, p in model.calls if "Reviewer feedback" in p]
     assert any("per-sq-yd pricing" in p for p in rework_prompts)
+    # ...and revises its previous draft rather than starting over
+    assert any("Your previous attempt. Revise this one" in p and "[stub:specialist]" in p
+               for p in rework_prompts)
     # ...and the owner can see why the rework happened (it costs a full call)
     revise = [e for e in rt.trace.read(job.id)
               if e["type"] == "review" and e["payload"]["verdict"] == "revise"]

@@ -21,3 +21,9 @@ content:
   - artifact: Brief
     field: summary
     must_contain: ["student"]
+  - artifact: Brief
+    field: sources
+    must_contain: ["web_search"]   # a scan nothing was searched for is not a scan (Ollama passed without one, 2026-11-16)
+  - artifact: Brief
+    field: summary
+    must_contain: ["http"]         # demand signals must cite real links

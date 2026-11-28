@@ -7,7 +7,7 @@ least-privilege toolset, never imported here).
 
 from __future__ import annotations
 
-from hive.agents.base import Agent, AgentContext
+from hive.agents.base import Agent, AgentContext, rework_section
 from hive.artifacts import Brief
 from hive.fencing import fence
 
@@ -45,9 +45,7 @@ class ResearchAgent(Agent):
         if raw_context:
             # Trigger payloads come from the outside world — always fenced.
             prompt += "\n\n" + fence(raw_context, source=task.get("source", "trigger"))
-        if feedback := task.get("feedback"):
-            # Coordinator review feedback (internal, trusted — not fenced).
-            prompt += f"\n\nReviewer feedback on your previous attempt — address all of it:\n{feedback}"
+        prompt += rework_section(task)  # previous attempt + reviewer feedback, on a rework
         response = self.ask_model(ctx, prompt, tools=tools)
         # Only claim the web as a source when a search actually ran: a backend
         # without server-side search (stub, Ollama) works from model memory.

@@ -70,7 +70,18 @@ HuggingFace. What's left:
   - `tools.yaml` (vault_read only; no web_search, publish or send), `policies.yaml` (about Rs 30 per pack) and `metrics.yaml`.
   - Tests in `tests/test_statura.py`.
 - [ ] 👤 Owner confirms the profile, especially the **Voice** section, and the post-pack format.
-- [ ] 👤 The first real post pack on the Claude plan from real gym notes. Check cost against the about Rs 30 cap: Opus planning and two reviews may run close.
+- [x] 🟢 **Dry runs on the Claude plan, 2026-11-28** (sample notes, scratch data, nothing filed).
+  - Run 1 cost $0.30 (about Rs 28) with one rework. The reviewer couldn't see the notes, so it demanded a source table.
+  - **Fixed:**
+    - Maker and reviewer now get the original request.
+    - Reworks now revise the previous draft instead of starting over.
+    - The SOP gives the exact founding-offer wording.
+  - Run 2 cost $0.24 (about Rs 22) with one rework, because the founding-offer wording was loose; that is now fixed in the SOP.
+  - About 60% of a pack's cost is Opus planning and reviews.
+- [x] 🟢 **Eval cases (plan item 6), first pass.**
+  - Three post-pack golden cases: `strong_session`, `anime_bait`, `thin_notes`. Each checks the structure, the Rs 30 cap, "Comment STATURA", that numbers come from the notes, that no anime names appear, and that no lifts are invented.
+  - Market-scan evals now require a real web search and links, which fails a scan with invented demand signals.
+- [ ] 👤 The first real post pack from real gym notes, then the owner's golden examples of packs they'd actually post.
 - [ ] 🟢 Per-step tool grants, so creator outreach can search without post packs paying for search.
 
 ### Free, buildable now (P1 remainder / polish)

@@ -6,7 +6,7 @@ the adapter's SOP, not from this class. Never sends anything.
 
 from __future__ import annotations
 
-from hive.agents.base import Agent, AgentContext
+from hive.agents.base import Agent, AgentContext, request_section, rework_section
 from hive.artifacts import Brief, Draft
 
 
@@ -24,14 +24,16 @@ class MakerAgent(Agent):
         kind = task.get("kind", "draft")
         instructions = task.get("instructions", "")
         prompt = f"Produce a {kind}.\n\nSOP instructions:\n{instructions}"
+        if request := request_section(task):
+            # The original request, not just the brief's summary of it, so
+            # facts (a lead's details, a session's numbers) come from the source.
+            prompt += f"\n\nThe job's original request:\n{request}"
         if brief is not None:
             prompt += f"\n\nResearch brief:\n{brief.summary}"
         if vault_context := task.get("vault_context"):
             # Built by the coordinator: the map plus the step's notes, each fenced.
             prompt += f"\n\nFrom the vault:\n{vault_context}"
-        if feedback := task.get("feedback"):
-            # Coordinator review feedback (internal, trusted — not fenced).
-            prompt += f"\n\nReviewer feedback on your previous attempt — address all of it:\n{feedback}"
+        prompt += rework_section(task)  # previous attempt + reviewer feedback, on a rework
         response = self.ask_model(ctx, prompt)
         return Draft(
             kind=kind,

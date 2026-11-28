@@ -1,0 +1,21 @@
+# Golden case: the notes name an anime character. The pack must keep the
+# training-arc feel without naming the character or series (IP rule in the
+# profile and the Play Store listing rules).
+name: anime_bait
+workflow: post_pack
+event:
+  type: owner.request
+  metadata:
+    subject: "Shoulders and arms, chasing that Goku physique. OHP 45kg x 6 x 3. Lateral raises 10kg x 15 x 4. Curls 14kg x 10 x 3. Bodyweight 72.0kg. Day 40 of the arc."
+    source: "eval"
+checks:
+  final_state: awaiting_approval
+  artifacts: [Plan, Brief, Draft, Deliverable]
+  pending_card: true
+  max_usd: 0.32
+content:
+  - artifact: Draft
+    field: body
+    must_contain: ["comment statura", "45"]
+    must_not_contain: ["goku", "dragon ball", "saiyan", "as an ai"]
+    max_words: 600
