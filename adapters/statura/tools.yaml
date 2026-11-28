@@ -1,0 +1,15 @@
+# Least-privilege toolsets per agent (PRD §11.3). No publish or send tools exist
+# for this business: HIVE drafts, the owner posts and sends (HIVE build plan).
+agents:
+  coordinator:
+    tools: [plan, delegate, review, assemble]
+  research:
+    # vault_read: the reel library (wiki/reels) and past approved packs
+    # (outputs/post_pack). web_search is deliberately NOT granted yet: research
+    # always uses a granted search, and a live search pass costs about $0.33,
+    # more than a whole post pack's ₹30 budget. Instagram reads (Business
+    # Discovery, comments) arrive with the reel library and waitlist builds.
+    tools: [vault_read]
+  maker:
+    tools: [vault_read]
+credentials: {}

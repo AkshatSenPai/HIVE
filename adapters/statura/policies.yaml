@@ -1,0 +1,27 @@
+# Governance policy (PRD §3, §10, §11), per the HIVE build plan (2026-11-16).
+gated_actions: [send, spend, publish, contract, live_settings]
+
+autonomy:
+  # Posts and outreach DMs stay at L0: HIVE drafts, the owner posts and sends.
+  # Every workflow here ends on an owner checkpoint, so nothing goes out
+  # without the owner. Spend never opens.
+  # One planned exception, once the comment-to-DM waitlist is built: the
+  # fixed waitlist reply to "Comment STATURA", approved once by the owner.
+  default: L0
+  upgrade_threshold: 10
+
+review:
+  enabled: true
+  max_reworks: 1              # a weak draft goes back once, then HIVE asks the owner
+
+budgets:
+  # USD; rupee figures at about Rs 94 per dollar.
+  per_job:
+    max_steps: 20
+    max_tokens: 300000        # runaway guard; cache re-reads count, max_usd is the real limit
+    max_usd: 0.32             # about Rs 30 per post pack (build plan)
+  global_daily:
+    max_usd: 1.0              # about Rs 94 a day across all HIVE jobs
+
+escalation:
+  stop_and_ask_on: [ambiguity, missing_info, low_confidence, out_of_workflow, budget_edge]

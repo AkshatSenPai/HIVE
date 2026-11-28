@@ -1,0 +1,111 @@
+"""Statura adapter (HIVE build plan, Phase 1 item 5): the daily post pack,
+plus the Phase 2 creator-outreach workflow. Everything runs on the stub model."""
+
+from datetime import datetime
+
+import pytest
+
+from hive.adapter import load_adapter
+from hive.agents.model import StubModelClient
+from hive.config import HiveConfig
+from hive.events.bus import Event
+from hive.governance.approvals import ApprovalStatus
+from hive.jobs.models import JobState
+from hive.runtime import Runtime
+from tests.conftest import REPO_ROOT
+
+STATURA = REPO_ROOT / "adapters" / "statura"
+NOTES = ("Push day. Bench 70kg x 5 x 3, a 2.5kg PR. Incline DB 24s x 10. "
+         "Bodyweight 72.4kg. Day 34 of the arc. Felt strong.")
+
+
+class NoSender:
+    """Fails the test if anything tries to send."""
+
+    def send(self, **kwargs):
+        raise AssertionError(f"HIVE tried to send: {kwargs}")
+
+
+def statura_runtime(tmp_path) -> Runtime:
+    rt = Runtime(HiveConfig(adapter_dir=STATURA, data_dir=tmp_path / ".hive"),
+                 model=StubModelClient())
+    rt.coordinator.email_sender = NoSender()
+    return rt
+
+
+def gym_notes() -> Event:
+    return Event(type="owner.request", source="owner",
+                 metadata={"subject": NOTES, "source": "owner:cli"})
+
+
+# -- the adapter itself ----------------------------------------------------------
+
+def test_adapter_shape():
+    adapter = load_adapter(STATURA)
+    assert set(adapter.workflows) == {"post_pack", "creator_outreach"}
+    assert adapter.workflow_for_trigger("owner.request").name == "post_pack"
+    assert adapter.workflow_for_trigger("outreach.batch").name == "creator_outreach"
+    assert "No official anime art" in adapter.profile
+    assert "₹1,499" in adapter.profile and "$39.99" in adapter.profile
+
+
+def test_hive_can_never_post_or_send_for_statura():
+    """L0 by construction: no publish/send tools, and every workflow ends on an
+    owner checkpoint whose action HIVE doesn't execute."""
+    adapter = load_adapter(STATURA)
+    granted = {t for a in adapter.tools["agents"].values() for t in a["tools"]}
+    assert not granted & {"send", "publish", "email_send", "instagram_publish", "web_search"}
+    for sop in adapter.workflows.values():
+        assert all(step.action_kind == "internal" for step in sop.steps), sop.name
+        assert sop.steps[-1].checkpoint, sop.name
+
+
+def test_post_pack_budget_is_about_30_rupees():
+    adapter = load_adapter(STATURA)
+    assert adapter.policies["budgets"]["per_job"]["max_usd"] == 0.32
+    assert adapter.policies["budgets"]["global_daily"]["max_usd"] == 1.0
+    assert adapter.workflows["post_pack"].budget["max_usd"] == 0.32
+
+
+# -- the post pack, end to end on the stub ------------------------------------
+
+def test_gym_notes_become_a_pack_awaiting_approval(tmp_path):
+    rt = statura_runtime(tmp_path)
+    rt.vault.write("wiki/reels/hooks.md", "HOOK-LIBRARY: start on the bar, not your face")
+    rt.vault.write("outputs/post_pack/old.md", "PAST-PACK: day 30 check-in")
+    job = rt.trigger(gym_notes())
+
+    assert job.state is JobState.AWAITING_APPROVAL
+    assert rt.model.tool_requests == []  # no web search: the pack stays inside its budget
+    research = next(p for _, p in rt.model.calls if p.startswith("Prepare a research brief"))
+    assert "Bench 70kg" in research and "Do the 'research' step." in research
+    assert "HOOK-LIBRARY" in research and "PAST-PACK" in research
+    reads = [e for e in rt.trace.read(job.id) if e["type"] == "vault_read"]
+    assert reads and reads[0]["payload"]["step"] == "research"
+    cards = [c for c in rt.store.list_cards(ApprovalStatus.PENDING.value) if c.job_id == job.id]
+    assert len(cards) == 1
+
+
+def test_approved_pack_is_filed_and_nothing_is_posted(tmp_path):
+    rt = statura_runtime(tmp_path)
+    job = rt.trigger(gym_notes())
+    card = next(c for c in rt.store.list_cards(ApprovalStatus.PENDING.value) if c.job_id == job.id)
+    done = rt.coordinator.resolve_approval(card.id, ApprovalStatus.APPROVED)  # NoSender would raise
+    assert done.state is JobState.DONE
+    today = datetime.now().astimezone().strftime("%Y-%m-%d")
+    note = rt.vault.read(f"outputs/post_pack/{today}-{job.id}.md")
+    assert "workflow: post_pack" in note
+    types = [e["type"] for e in rt.trace.read(job.id)]
+    assert "send_executed" not in types and "output_filed" in types
+
+
+# -- creator outreach (Phase 2) ------------------------------------------------
+
+def test_outreach_batch_ends_with_the_owner_sending(tmp_path):
+    rt = statura_runtime(tmp_path)
+    job = rt.trigger(Event(type="outreach.batch", source="owner",
+                           metadata={"subject": "10 creators for January"}))
+    assert job.workflow == "creator_outreach"
+    assert job.state is JobState.AWAITING_APPROVAL
+    card = next(c for c in rt.store.list_cards(ApprovalStatus.PENDING.value) if c.job_id == job.id)
+    assert rt.coordinator.resolve_approval(card.id, ApprovalStatus.APPROVED).state is JobState.DONE

@@ -62,6 +62,17 @@ HuggingFace. What's left:
   - ~~**Gap:** the daily brake only checks at job start~~ Fixed 2026-11-17: a job can spend only what's left of the day.
 - [ ] 💳 The PRD's actual **P0 exit bar** is unmet: "10 real jobs, ≤2 owner touches each, zero ungated actions, cost in class" — needs real models + a real business + real volume. The machine is done; the *proving* isn't.
 
+### Statura adapter (build plan Phase 1, item 5): drafted 2026-11-28
+- [x] 🟢 `adapters/statura/` contains:
+  - `profile.md`, drafted from Statura-Build-and-Launch-Plan.pdf.
+  - `post_pack` (the pilot): gym notes → hook, shot list, on-screen text, caption, hashtags. It reads `wiki/reels` and `outputs/post_pack`.
+  - `creator_outreach` (Phase 2).
+  - `tools.yaml` (vault_read only; no web_search, publish or send), `policies.yaml` (about Rs 30 per pack) and `metrics.yaml`.
+  - Tests in `tests/test_statura.py`.
+- [ ] 👤 Owner confirms the profile, especially the **Voice** section, and the post-pack format.
+- [ ] 👤 The first real post pack on the Claude plan from real gym notes. Check cost against the about Rs 30 cap: Opus planning and two reviews may run close.
+- [ ] 🟢 Per-step tool grants, so creator outreach can search without post packs paying for search.
+
 ### Free, buildable now (P1 remainder / polish)
 - [x] 🟢 **`vault_read` made real (2026-11-17).**
   - HIVE lays out `raw/`, `wiki/`, `outputs/` and a `CLAUDE.md` map in its own folder inside the owner's Obsidian vault (`HIVE_VAULT_DIR=…\ZenithVault\HIVE`).

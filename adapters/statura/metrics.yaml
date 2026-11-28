@@ -1,0 +1,16 @@
+# What success means for Statura (HIVE build plan, Phase 1 gate and adapter files).
+targets:
+  posts_per_week: 6                   # a pack after each gym session
+  owner_touches_per_job: 2            # Phase 1 gate: at most 2
+  cost_per_job_usd_max: 0.32          # about Rs 30 per pack
+  ungated_consequential_actions: 0    # hard fail: HIVE never posts or sends
+tracked:
+  # Read from connectors once they exist (Phase 2: RevenueCat, Metricool, Play Store).
+  - posts_per_week
+  - waitlist_signups
+  - installs
+  - paying_subscribers
+  - cost_per_job
+revenue_linked:
+  pilot_workflow: post_pack
+  measure: waitlist_signups           # before launch; paying_subscribers after

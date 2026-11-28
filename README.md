@@ -31,6 +31,10 @@ hive trace <job_id>    # full replayable trace
 # owner-initiated workflow (second adapter, zero core changes):
 hive -a adapters/venture-studio ask "Search the market for viable apps we can make"
 hive -a adapters/venture-studio approve <card_id>   # = "build this one"
+
+# Statura, the real business (Phase 1 pilot): gym notes -> reel script, caption, hashtags
+hive -a adapters/statura ask "Push day. Bench 70kg x 5 x 3, a PR. Day 34 of the arc."
+hive -a adapters/statura approve <card_id>   # filed to the vault's outputs/post_pack; you film and post
 ```
 
 ### Voice (local, optional — owner channel)
@@ -135,6 +139,15 @@ Two workflow patterns ship with the base: **inbound-event** (a lead arrives →
 proposal package, `adapters/example`) and **owner-initiated** (you ask HIVE for
 something → researched shortlist → you pick at a checkpoint,
 `adapters/venture-studio`). Both are plain SOPs — no special-case code.
+
+`adapters/statura` is the first real business: the owner's fitness app.
+- **`post_pack`:** turns the notes from a gym session into one reel pack,
+  meaning a hook, shot list, on-screen text, caption and hashtags. It reads
+  the reel library and past packs from the vault.
+- **`creator_outreach`:** the Phase 2 workflow.
+
+HIVE never posts or sends for Statura: every workflow ends on the owner's
+approval, and approved packs are filed to `outputs/post_pack/`.
 
 The demo uses a deterministic **stub model** so everything runs with zero API
 cost. Two ways to run on real Claude models — same model routing, effort and
