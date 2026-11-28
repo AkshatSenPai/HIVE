@@ -93,12 +93,16 @@ HuggingFace. What's left:
 - [x] 🟢 **Daily cap is a hard ceiling per job (2026-11-17).** A job can spend only what's left of the day's budget.
 - [ ] 🟢 **Async job queue / worker split** — jobs currently run inline on the producing thread; a slow live-model job blocks its producer. Matters once on real models.
 - [ ] 🟢 **Coordinator real planning** — today it maps the SOP 1:1; genuine decomposition is the PRD's "make-or-break," but can only be *evaluated* with real models (pair with the live run).
-- [ ] 🟢 **Telegram approval-card push** (not just the daily digest) — approve from your phone.
+- [x] 🟢 **Telegram approval cards (2026-11-28, build plan item 7).**
+  - New cards are pushed with Approve and Reject buttons, and taps are polled, so no public server is needed.
+  - Consequential cards need a second confirming tap. Only the owner's chat counts.
+  - Runs in `hive serve` or as `hive telegram`.
+  - Built and tested against a fake Telegram; a real token is still needed (below).
 - [ ] 🟢 **v2 roster agents** — Comms/Inbox triage, Analyst/Reporting (free to build + stub-test).
 - [ ] 🟢 **More golden eval cases** per workflow; try `ollama pull qwen2.5:7b-instruct` and re-run `hive eval` (better local quality than Mistral).
 
 ### Free credentials, when you want them (🔑 ~2 min each)
-- [ ] 🔑 Telegram bot (via @BotFather) → set `HIVE_TELEGRAM_BOT_TOKEN` + `HIVE_TELEGRAM_CHAT_ID` → digest on your phone. (Sink is built + mocked-tested; first real send unverified.)
+- [ ] 🔑 Telegram bot (via @BotFather) → set `HIVE_TELEGRAM_BOT_TOKEN` + `HIVE_TELEGRAM_CHAT_ID` → digest **and approval cards** on your phone (setup steps in the README). Both are tested against a fake Telegram; the first real send is unverified.
 - [ ] 🔑 SMTP app password (e.g. Gmail) → `HIVE_EMAIL_BACKEND=smtp` + `HIVE_SMTP_*` → real email send (default is the `.eml` outbox).
 
 ### Later PRD phases — 🧊 deferred (HARD→FRONTIER, in order)

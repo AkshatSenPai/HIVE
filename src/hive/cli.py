@@ -11,8 +11,9 @@
   hive digest [--send]           print the daily digest (--send: deliver via sinks)
   hive ratify <step_key>         ratify a proposed autonomy upgrade
   hive trace <job_id>            dump a job's trace
-  hive serve [--host --port]     run the HTTP API + UI + inbox watcher
+  hive serve [--host --port]     run the HTTP API + UI + inbox watcher (+ Telegram cards, if set up)
   hive watch [--interval N]      watch <data_dir>/inbox for dropped files
+  hive telegram [--once]         approval cards on your phone: push new cards, take Approve/Reject taps
   hive eval [--workflow N] [--backend stub|ollama|claude_code|anthropic]
                                  run the adapter's golden eval cases
 """
@@ -239,6 +240,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
     threading.Thread(  # daily digest delivery rides along too
         target=scheduler.watch, name="hive-digest-scheduler", daemon=True
     ).start()
+    from hive.governance.telegram import make_telegram_approvals
+
+    phone = make_telegram_approvals(rt)
+    if phone is not None:
+        threading.Thread(  # approval cards on the owner's phone
+            target=phone.watch, name="hive-telegram-approvals", daemon=True
+        ).start()
     print(f"HIVE on {base}  (adapter: {rt.adapter.name})")
     print(f"  UI:   {base}/" + ("" if has_ui else "   (no web/index.html yet — drop your export there)"))
     print(f"  API docs: {base}/docs")
@@ -248,7 +256,33 @@ def cmd_serve(args: argparse.Namespace) -> int:
     sinks = ", ".join(s.name for s in scheduler.sinks)
     print(f"  digest:   daily at {rt.config.digest_time} -> {sinks}"
           + ("" if rt.config.telegram_bot_token else "   (telegram dormant — set HIVE_TELEGRAM_BOT_TOKEN + HIVE_TELEGRAM_CHAT_ID)"))
+    print("  phone:    " + (f"approval cards to Telegram, checked every {phone.poll_seconds:.0f}s"
+                             if phone else "off (set HIVE_TELEGRAM_BOT_TOKEN + HIVE_TELEGRAM_CHAT_ID)"))
     uvicorn.run(create_app(rt), host=args.host, port=args.port)
+    return 0
+
+
+def cmd_telegram(args: argparse.Namespace) -> int:
+    """Approval cards on the owner's phone, without the web server."""
+    from hive.governance.telegram import make_telegram_approvals
+
+    rt = _runtime(args)
+    phone = make_telegram_approvals(rt)
+    if phone is None:
+        print("Telegram isn't set up: create a bot with @BotFather, then set "
+              "HIVE_TELEGRAM_BOT_TOKEN and HIVE_TELEGRAM_CHAT_ID (your own chat id) in .env")
+        return 1
+    if args.once:
+        result = phone.run_once()
+        print(f"pushed {len(result['pushed'])} card(s), handled {len(result['handled'])} tap(s)"
+              + (f"; error: {result['error']}" if result["error"] else ""))
+        return 1 if result["error"] else 0
+    print(f"Sending approval cards to Telegram chat {phone.chat_id}; "
+          f"checking for taps every {phone.poll_seconds:.0f}s. Ctrl+C to stop.")
+    try:
+        phone.watch()
+    except KeyboardInterrupt:
+        pass
     return 0
 
 
@@ -302,6 +336,10 @@ def main(argv: list[str] | None = None) -> int:
     p_eval.add_argument("--workflow", default=None)
     p_eval.add_argument("--backend", choices=["stub", "ollama", "claude_code", "anthropic"], default=None)
     p_eval.set_defaults(func=cmd_eval)
+
+    p_telegram = sub.add_parser("telegram")
+    p_telegram.add_argument("--once", action="store_true", help="one push-and-check pass, then exit")
+    p_telegram.set_defaults(func=cmd_telegram)
 
     p_watch = sub.add_parser("watch")
     p_watch.add_argument("--interval", type=float, default=None)

@@ -135,6 +135,32 @@ surfaces **improvement proposals** — workflow steps that earned an autonomy
 upgrade through consecutive approvals — which you ratify with
 `hive ratify <step_key>` (or `POST /autonomy/ratify`).
 
+### Approval cards on your phone (Telegram)
+
+With the same two settings, every new approval card is sent to your Telegram
+with **Approve** and **Reject** buttons. `hive serve` handles this, or run
+`hive telegram` on its own (`--once` does one pass).
+- **No public server needed:** HIVE checks Telegram for your taps every few
+  seconds.
+- **Two taps for consequential cards:** a card that would send, spend or
+  publish asks "Yes, send it?" before anything happens.
+- **Only you can decide:** taps from anyone else are refused.
+- **The usual rules apply:** the kill switch and "a card is decided once" work
+  on the phone exactly as on the dashboard.
+
+Setup takes about 2 minutes:
+1. In Telegram, message **@BotFather**, send `/newbot`, and copy the token.
+2. Send your new bot any message, such as "hi".
+3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy
+   the number under `"chat":{"id": ...}`. That is your chat id.
+4. Add both to `.env`, then restart `hive serve`:
+   ```
+   HIVE_TELEGRAM_BOT_TOKEN=<token>
+   HIVE_TELEGRAM_CHAT_ID=<chat id>
+   ```
+
+Use a private chat with the bot; group chats are refused.
+
 Two workflow patterns ship with the base: **inbound-event** (a lead arrives →
 proposal package, `adapters/example`) and **owner-initiated** (you ask HIVE for
 something → researched shortlist → you pick at a checkpoint,
