@@ -161,6 +161,42 @@ Setup takes about 2 minutes:
 
 Use a private chat with the bot; group chats are refused.
 
+### "Comment STATURA" waitlist (Instagram)
+
+When someone comments the keyword on one of your latest posts, HIVE sends them
+one private reply with your waitlist link. The text and settings live in
+`adapters/statura/waitlist.yaml`.
+- **You approve the exact text once.** It arrives as an approval card on the
+  dashboard, the CLI or Telegram. Nothing is sent before that, and changing
+  the text needs a new approval.
+- **Instagram's rules are followed:** one reply per person, within 7 days of
+  the comment.
+- **The kill switch pauses it.**
+- **Free to run:** there's no model call, and HIVE checks every 5 minutes, so
+  no public server is needed.
+
+Setup:
+1. Make @statura a **Business or Creator** account.
+2. At developers.facebook.com, create an app, add the **Instagram** product
+   ("API setup with Instagram login"), and connect your account.
+3. Grant `instagram_business_basic` and `instagram_business_manage_comments`.
+   Generate an access token and note your account's Instagram user ID.
+4. **App review:** until Meta approves the app for those permissions, replies
+   only reach people who have a role on your app. Test with a second account
+   added as a tester, and submit for review early.
+5. Add both values to `.env`:
+   ```
+   HIVE_INSTAGRAM_TOKEN=<token>
+   HIVE_INSTAGRAM_USER_ID=<id>
+   ```
+6. Check `link` and `reply` in `waitlist.yaml`, then run
+   `hive -a adapters/statura waitlist --once` and approve the card.
+   `hive serve` then keeps it running.
+
+Long-lived tokens expire (usually after about 60 days), so renew the token in
+Meta's dashboard before then. A dead token shows up as an error, and nothing
+is sent.
+
 Two workflow patterns ship with the base: **inbound-event** (a lead arrives →
 proposal package, `adapters/example`) and **owner-initiated** (you ask HIVE for
 something → researched shortlist → you pick at a checkpoint,

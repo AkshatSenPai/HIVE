@@ -87,9 +87,19 @@ def _decision_buttons(card_id: str) -> dict:
     ]]}
 
 
+# What the second, confirming tap says, per action kind.
+_CONFIRM = {
+    "send": ("Yes, send it", "approving will send it"),
+    "spend": ("Yes, spend it", "approving will spend money"),
+    "publish": ("Yes, publish it", "approving will publish it"),
+    "standing_send": ("Yes, turn it on", "approving turns on automatic replies with this exact text"),
+}
+
+
 def _confirm_buttons(card: ApprovalCard) -> dict:
+    label = _CONFIRM.get(card.action_kind, ("Yes, I'm sure", ""))[0]
     return {"inline_keyboard": [[
-        {"text": f"Yes, {card.action_kind} it", "callback_data": f"c:{card.id}"},
+        {"text": label, "callback_data": f"c:{card.id}"},
         {"text": "Cancel", "callback_data": f"x:{card.id}"},
     ]]}
 
@@ -171,7 +181,8 @@ class TelegramApprovals:
 
         if action == "a" and card.action_kind != "internal":
             self._set_buttons(message, _confirm_buttons(card))
-            self._answer(callback, f"Confirm: approving will {card.action_kind}.")
+            effect = _CONFIRM.get(card.action_kind, ("", f"approving will {card.action_kind}"))[1]
+            self._answer(callback, f"Confirm: {effect}.")
             return "confirm_requested"
         if action == "x":
             self._set_buttons(message, _decision_buttons(card.id))

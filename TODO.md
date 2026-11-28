@@ -84,6 +84,15 @@ HuggingFace. What's left:
 - [ ] 👤 The first real post pack from real gym notes, then the owner's golden examples of packs they'd actually post.
 - [ ] 🟢 Per-step tool grants, so creator outreach can search without post packs paying for search.
 
+### Comment-to-DM waitlist (build plan item 9): built 2026-11-28
+- [x] 🟢 `actions/waitlist.py`, `adapters/statura/waitlist.yaml`, `hive waitlist [--once]`, also in `hive serve`.
+  - When someone comments STATURA, they get one private reply with the waitlist link: one per person, within 7 days, about 20 per check, every 5 minutes. No model is involved, so it costs Rs 0.
+  - The owner approves the exact text once through a `standing_send` card (two taps on Telegram). A text change needs a new approval; a rejection keeps it off.
+  - The kill switch pauses it. Sends and failures go to the `waitlist` trace.
+  - Tested against a fake Instagram API.
+- [ ] 👤 Instagram Business/Creator account plus a Meta app (Instagram Login) with `instagram_business_basic` and `instagram_business_manage_comments`. **App review is needed** to reply to people without a role on the app, so submit early. Then add `HIVE_INSTAGRAM_TOKEN` and `HIVE_INSTAGRAM_USER_ID`, confirm the link in `waitlist.yaml`, and approve the card.
+- [ ] 🟢 First real reply: verify against the live API (the request shape follows Meta's private-replies docs, 2026-11-28).
+
 ### Free, buildable now (P1 remainder / polish)
 - [x] 🟢 **`vault_read` made real (2026-11-17).**
   - HIVE lays out `raw/`, `wiki/`, `outputs/` and a `CLAUDE.md` map in its own folder inside the owner's Obsidian vault (`HIVE_VAULT_DIR=…\ZenithVault\HIVE`).

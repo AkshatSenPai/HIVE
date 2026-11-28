@@ -37,6 +37,11 @@ class HiveConfig(BaseModel):
     digest_time: str = "09:00"  # local time, daily
     telegram_bot_token: str | None = None  # free via @BotFather; unset => sink dormant
     telegram_chat_id: str | None = None
+    # Instagram (Instagram API with Instagram Login): the "Comment STATURA" waitlist
+    # reply. Unset => the waitlist replier stays off.
+    instagram_token: str | None = None      # Instagram User access token
+    instagram_user_id: str | None = None    # the professional account's IG user id
+    instagram_api_version: str = "v25.0"
     # Email send path: "outbox" writes .eml files to <data_dir>/outbox ($0, no
     # creds — you send them yourself); "smtp" sends for real via any provider.
     email_backend: str = "outbox"
@@ -117,6 +122,12 @@ class HiveConfig(BaseModel):
             kwargs["telegram_bot_token"] = tg
         if chat := os.environ.get("HIVE_TELEGRAM_CHAT_ID"):
             kwargs["telegram_chat_id"] = chat
+        if igt := os.environ.get("HIVE_INSTAGRAM_TOKEN"):
+            kwargs["instagram_token"] = igt
+        if igu := os.environ.get("HIVE_INSTAGRAM_USER_ID"):
+            kwargs["instagram_user_id"] = igu
+        if igv := os.environ.get("HIVE_INSTAGRAM_API_VERSION"):
+            kwargs["instagram_api_version"] = igv
         if eb := os.environ.get("HIVE_EMAIL_BACKEND"):
             kwargs["email_backend"] = eb.lower()
         if ef := os.environ.get("HIVE_EMAIL_FROM"):

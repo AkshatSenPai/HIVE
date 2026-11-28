@@ -14,6 +14,7 @@
   hive serve [--host --port]     run the HTTP API + UI + inbox watcher (+ Telegram cards, if set up)
   hive watch [--interval N]      watch <data_dir>/inbox for dropped files
   hive telegram [--once]         approval cards on your phone: push new cards, take Approve/Reject taps
+  hive waitlist [--once]         reply to "Comment STATURA" with the waitlist link (after you approve the text once)
   hive eval [--workflow N] [--backend stub|ollama|claude_code|anthropic]
                                  run the adapter's golden eval cases
 """
@@ -247,6 +248,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
         threading.Thread(  # approval cards on the owner's phone
             target=phone.watch, name="hive-telegram-approvals", daemon=True
         ).start()
+    from hive.actions.waitlist import make_waitlist
+
+    waitlist = make_waitlist(rt)
+    if waitlist is not None:
+        threading.Thread(  # "Comment STATURA" -> waitlist link, once the text is approved
+            target=waitlist.watch, name="hive-waitlist", daemon=True
+        ).start()
     print(f"HIVE on {base}  (adapter: {rt.adapter.name})")
     print(f"  UI:   {base}/" + ("" if has_ui else "   (no web/index.html yet — drop your export there)"))
     print(f"  API docs: {base}/docs")
@@ -258,7 +266,41 @@ def cmd_serve(args: argparse.Namespace) -> int:
           + ("" if rt.config.telegram_bot_token else "   (telegram dormant — set HIVE_TELEGRAM_BOT_TOKEN + HIVE_TELEGRAM_CHAT_ID)"))
     print("  phone:    " + (f"approval cards to Telegram, checked every {phone.poll_seconds:.0f}s"
                              if phone else "off (set HIVE_TELEGRAM_BOT_TOKEN + HIVE_TELEGRAM_CHAT_ID)"))
+    print("  waitlist: " + (f"'Comment {waitlist.config['keyword']}' replies, checked every "
+                            f"{float(waitlist.config['poll_seconds']):.0f}s (sends only once the text is approved)"
+                            if waitlist else "off (needs HIVE_INSTAGRAM_TOKEN + HIVE_INSTAGRAM_USER_ID "
+                                             "and a waitlist.yaml in the adapter)"))
     uvicorn.run(create_app(rt), host=args.host, port=args.port)
+    return 0
+
+
+def cmd_waitlist(args: argparse.Namespace) -> int:
+    """'Comment STATURA' -> one private reply with the waitlist link."""
+    from hive.actions.waitlist import make_waitlist
+
+    rt = _runtime(args)
+    waitlist = make_waitlist(rt)
+    if waitlist is None:
+        print("The waitlist reply is off. It needs HIVE_INSTAGRAM_TOKEN and HIVE_INSTAGRAM_USER_ID "
+              "in .env, and a waitlist.yaml in the adapter (try: -a adapters/statura).")
+        return 1
+    if args.once:
+        result = waitlist.run_once()
+        state = {"pending": "waiting for you to approve the reply text (see `hive approvals`)",
+                 "rejected": "off: you rejected the reply text; edit waitlist.yaml to try new wording",
+                 "paused": "paused by the kill switch",
+                 "invalid": "off: fix waitlist.yaml",
+                 "active": "on"}.get(result["approval"], result["approval"])
+        print(f"waitlist reply: {state}")
+        print(f"sent {len(result['sent'])}, failed {len(result['failed'])}"
+              + (f"; error: {result['error']}" if result["error"] else ""))
+        return 1 if result["error"] else 0
+    print(f"Watching your {waitlist.config['recent_media']} latest posts for "
+          f"'{waitlist.config['keyword']}' every {float(waitlist.config['poll_seconds']):.0f}s. Ctrl+C to stop.")
+    try:
+        waitlist.watch()
+    except KeyboardInterrupt:
+        pass
     return 0
 
 
@@ -336,6 +378,10 @@ def main(argv: list[str] | None = None) -> int:
     p_eval.add_argument("--workflow", default=None)
     p_eval.add_argument("--backend", choices=["stub", "ollama", "claude_code", "anthropic"], default=None)
     p_eval.set_defaults(func=cmd_eval)
+
+    p_waitlist = sub.add_parser("waitlist")
+    p_waitlist.add_argument("--once", action="store_true", help="one check, then exit")
+    p_waitlist.set_defaults(func=cmd_waitlist)
 
     p_telegram = sub.add_parser("telegram")
     p_telegram.add_argument("--once", action="store_true", help="one push-and-check pass, then exit")

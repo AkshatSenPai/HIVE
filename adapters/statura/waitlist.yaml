@@ -1,0 +1,13 @@
+# "Comment STATURA" -> one private reply with the waitlist link (HIVE build plan,
+# Phase 1 item 9). The only message HIVE sends without a per-message approval:
+# the owner approves this exact text once (an approval card). Changing the
+# text needs a fresh approval. No model is involved, so it costs nothing to run.
+keyword: STATURA            # whole word, any case: "statura", "STATURA!" both count
+link: https://getstatura.app   # OWNER: confirm the waitlist page before approving
+reply: >-
+  Thanks for commenting! Here's the Statura waitlist: {link}
+  The first 500 subscribers get the founding price, ₹999/year in India or
+  $29.99/year abroad, for as long as they stay subscribed.
+recent_media: 10            # how many of your latest posts and reels to watch
+poll_seconds: 300           # check for new comments every 5 minutes
+max_replies_per_run: 20     # a burst limit; the rest go out on the next check

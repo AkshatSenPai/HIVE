@@ -5,8 +5,9 @@ autonomy:
   # Posts and outreach DMs stay at L0: HIVE drafts, the owner posts and sends.
   # Every workflow here ends on an owner checkpoint, so nothing goes out
   # without the owner. Spend never opens.
-  # One planned exception, once the comment-to-DM waitlist is built: the
-  # fixed waitlist reply to "Comment STATURA", approved once by the owner.
+  # One exception: the fixed waitlist reply to "Comment STATURA"
+  # (waitlist.yaml, `hive waitlist`). The owner approves that exact text once,
+  # and any change to it needs a new approval.
   default: L0
   upgrade_threshold: 10
 
