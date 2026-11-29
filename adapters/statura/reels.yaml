@@ -1,0 +1,17 @@
+# The reel library (HIVE build plan, Phase 1 item 8): `hive -a adapters/statura reels`.
+# Scout reads these creators' latest posts through Instagram's Business Discovery
+# API, Breaker tags each top reel's hook and format, and Librarian files them in
+# the vault. The post pack's research step reads wiki/reels/top-reels.md.
+
+# 10-20 fitness and physique creators whose reels you want to learn from.
+# Usernames only, without the @. Business Discovery reads business and creator
+# accounts only; a personal account shows up as an error and is skipped.
+creators: []
+
+reels_per_creator: 12   # newest posts checked per creator (Business Discovery returns up to 50)
+keep_per_creator: 5     # the best of those by views get broken down
+max_age_days: 30        # older reels are ignored, and drop out of the top-reels note
+frames: 8               # frames Breaker looks at: two from the hook, six across the rest
+tier: extractor         # Haiku: about $0.0012 (Rs 0.11) a reel with 8 frames, measured 2026-11-28
+max_usd: 0.25           # per run, about Rs 23; the day's $1 cap in policies.yaml applies too
+top_in_digest: 15       # reels listed in wiki/reels/top-reels.md

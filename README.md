@@ -197,6 +197,48 @@ Long-lived tokens expire (usually after about 60 days), so renew the token in
 Meta's dashboard before then. A dead token shows up as an error, and nothing
 is sent.
 
+### Reel library (Instagram Business Discovery)
+
+`hive -a adapters/statura reels` studies what's working in fitness and physique
+reels, so the post pack's research step has real hooks and formats to learn
+from. It only reads, so nothing needs approval.
+- **Scout** reads the latest posts of the creators listed in
+  `adapters/statura/reels.yaml`, and keeps each creator's top reels by views.
+- **Breaker** looks at each new reel: 8 frames (two from the hook), a Whisper
+  transcript, the caption and the numbers. One Haiku call tags the hook, hook
+  type, format and length. That's about $0.0012 (₹0.11) per reel, measured on
+  the Claude plan.
+- **Librarian** files one note per reel under `raw/reels/<creator>/` and
+  rewrites `wiki/reels/top-reels.md`, ranked by reach (views ÷ followers).
+  That note is what the post pack reads.
+
+Each run is a HIVE job: it's capped at `max_usd` in `reels.yaml` (default
+$0.25), counts toward the day's cap, and shows on the dashboard. The kill
+switch stops it between reels, and a reel is never broken down twice.
+
+When a reel uses licensed music or the creator turned downloads off,
+Instagram gives no video link. Breaker then uses the cover image, the caption
+and the numbers.
+
+Setup:
+1. Business Discovery is only offered with **Facebook Login**, not the
+   Instagram Login used by the waitlist. Link @statura to a Facebook Page, and
+   in your Meta app add "API setup with Facebook login".
+2. Get a Facebook User access token with `instagram_basic`,
+   `instagram_manage_insights` and `pages_read_engagement` (plus `ads_read` if
+   your Page role comes through Business Manager).
+3. Add to `.env`:
+   ```
+   HIVE_INSTAGRAM_DISCOVERY_TOKEN=<token>
+   HIVE_INSTAGRAM_DISCOVERY_USER_ID=<id>   # optional; defaults to HIVE_INSTAGRAM_USER_ID
+   ```
+   The id is @statura's Instagram account id as Facebook Login reports it
+   (`<page-id>?fields=instagram_business_account`).
+4. List 10–20 creators under `creators:` in `reels.yaml`. They must be
+   business or creator accounts.
+5. Check the list for free with `hive -a adapters/statura reels --scout-only`,
+   then run `hive -a adapters/statura reels`.
+
 Two workflow patterns ship with the base: **inbound-event** (a lead arrives →
 proposal package, `adapters/example`) and **owner-initiated** (you ask HIVE for
 something → researched shortlist → you pick at a checkpoint,
@@ -205,7 +247,8 @@ something → researched shortlist → you pick at a checkpoint,
 `adapters/statura` is the first real business: the owner's fitness app.
 - **`post_pack`:** turns the notes from a gym session into one reel pack,
   meaning a hook, shot list, on-screen text, caption and hashtags. It reads
-  the reel library and past packs from the vault.
+  the reel library (`wiki/reels/top-reels.md`, refreshed by `hive reels`) and
+  past packs from the vault.
 - **`creator_outreach`:** the Phase 2 workflow.
 
 HIVE never posts or sends for Statura: every workflow ends on the owner's

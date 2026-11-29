@@ -44,6 +44,29 @@ DEFAULT_EFFORT: dict[str, str] = {
 # doubles) key on it to return well-formed verdicts for review calls only.
 REVIEW_PROMPT_PREFIX = "Review a specialist's output against its acceptance criterion."
 
+# The reel library's Breaker prompts start with this prefix; the stub answers
+# them with well-formed tags so `hive reels` runs end to end offline.
+REEL_PROMPT_PREFIX = "Break down one Instagram reel."
+_STUB_REEL_TAGS = (
+    '{"hook_spoken": "", "hook_on_screen": "[stub] day 30 of the arc", '
+    '"hook_type": "challenge_or_day_n", "format": "day_n_series", "length_seconds": null, '
+    '"on_screen_text": "[stub]", "why_it_works": "[stub] a running series gives a reason to follow", '
+    '"lesson": "[stub] number the sessions"}'
+)
+
+# Images go in as JPEG bytes. About this many input tokens each at the frame
+# size HIVE sends (480 px wide), for the stub's spend estimate.
+_TOKENS_PER_IMAGE = 600
+
+
+def _image_blocks(images: list[bytes]) -> list[dict]:
+    """Anthropic message content blocks for JPEG images (API and Claude Code)."""
+    import base64
+
+    return [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                         "data": base64.b64encode(image).decode("ascii")}}
+            for image in images]
+
 # Rough $/1M-token prices for spend attribution (input, output), first-party API
 # rates as of 2026-11. The routed models come first; older IDs stay so spend is
 # still attributed if a routing override or a future fallback serves them.
@@ -108,8 +131,12 @@ class ModelResponse(BaseModel):
 
 class ModelClient(Protocol):
     def complete(
-        self, tier: str, system: str, prompt: str, tools: list[str] | None = None
-    ) -> ModelResponse: ...
+        self, tier: str, system: str, prompt: str, tools: list[str] | None = None,
+        images: list[bytes] | None = None,
+    ) -> ModelResponse:
+        """`images`: JPEG bytes shown to the model before the prompt (the reel
+        library's frames). Only callers that need vision pass it."""
+        ...
 
 
 class StubModelClient:
@@ -120,22 +147,28 @@ class StubModelClient:
         self.routing = routing or dict(DEFAULT_ROUTING)
         self.calls: list[tuple[str, str]] = []  # (tier, prompt) for assertions
         self.tool_requests: list[tuple[str, list[str]]] = []  # (tier, tools)
+        self.image_requests: list[tuple[str, int]] = []  # (tier, number of images)
 
     def complete(
-        self, tier: str, system: str, prompt: str, tools: list[str] | None = None
+        self, tier: str, system: str, prompt: str, tools: list[str] | None = None,
+        images: list[bytes] | None = None,
     ) -> ModelResponse:
         self.calls.append((tier, prompt))
         if tools:
             self.tool_requests.append((tier, list(tools)))
+        if images:
+            self.image_requests.append((tier, len(images)))
         model = self.routing.get(tier, self.routing["specialist"])
         via = f" tools={','.join(tools)}" if tools else ""
         if prompt.startswith(REVIEW_PROMPT_PREFIX):
             # Review prompts get a well-formed verdict so the real parse path
             # (not the unparsed fallback) is exercised offline.
             text = "VERDICT: pass — [stub review] output conforms to the criterion."
+        elif prompt.startswith(REEL_PROMPT_PREFIX):
+            text = _STUB_REEL_TAGS
         else:
             text = f"[stub:{tier}{via}] response to: {prompt[:120]}"
-        input_tokens = max(1, len(system) // 4 + len(prompt) // 4)
+        input_tokens = max(1, len(system) // 4 + len(prompt) // 4) + _TOKENS_PER_IMAGE * len(images or [])
         output_tokens = max(1, len(text) // 4)
         return ModelResponse(
             text=text,
@@ -171,13 +204,16 @@ class AnthropicModelClient:
         self.max_continuations = max_continuations
 
     def complete(
-        self, tier: str, system: str, prompt: str, tools: list[str] | None = None
+        self, tier: str, system: str, prompt: str, tools: list[str] | None = None,
+        images: list[bytes] | None = None,
     ) -> ModelResponse:
         from hive.actions.registry import anthropic_tool_defs
 
         model = self.routing.get(tier, self.routing["specialist"])
         tool_defs = anthropic_tool_defs(tools or [])
-        messages: list[dict] = [{"role": "user", "content": prompt}]
+        content: str | list[dict] = (
+            _image_blocks(images) + [{"type": "text", "text": prompt}] if images else prompt)
+        messages: list[dict] = [{"role": "user", "content": content}]
         kwargs: dict = dict(
             model=model, max_tokens=self.max_tokens, system=system,
             thinking={"type": "adaptive"},
@@ -203,7 +239,7 @@ class AnthropicModelClient:
                 break
             # Server-side tool loop hit its iteration limit — re-send the turn
             # as-is and the server resumes where it left off.
-            messages = [{"role": "user", "content": prompt},
+            messages = [{"role": "user", "content": content},
                         {"role": "assistant", "content": response.content}]
 
         stop_reason = response.stop_reason or "end_turn"
@@ -253,6 +289,26 @@ def _claude_code_usage(data: dict) -> tuple[int, int, int]:
         "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
     searches = int((usage.get("server_tool_use") or {}).get("web_search_requests") or 0)
     return input_tokens, int(usage.get("output_tokens") or 0), searches
+
+
+def _stream_result(stdout: str) -> dict:
+    """The final `result` line of a stream-json reply; it carries the same
+    fields as `--output-format json`. Raises JSONDecodeError when missing."""
+    import json
+
+    result = None
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "result":
+            result = event
+    if result is None:
+        raise json.JSONDecodeError("no result line in the stream", stdout[:100], 0)
+    return result
 
 
 # HIVE tool name -> Claude Code built-in tool. Only tools listed here can ever
@@ -307,12 +363,16 @@ class ClaudeCodeModelClient:
         self._which = which or shutil.which
 
     def command(self, model: str, effort: str | None, system: str,
-                tools: list[str]) -> list[str]:
-        """The exact argv for one headless call (the prompt goes in on stdin)."""
+                tools: list[str], stream: bool = False) -> list[str]:
+        """The exact argv for one headless call (the prompt goes in on stdin).
+        `stream`: the prompt goes in as one stream-json user message, the only
+        way to hand the CLI images; the reply then comes back as JSON lines."""
         enabled = [CLAUDE_CODE_TOOLS[t] for t in tools if t in CLAUDE_CODE_TOOLS]
+        formats = (["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+                   if stream else ["--output-format", "json"])
         argv = [
             self.claude_bin, "-p",
-            "--output-format", "json",
+            *formats,
             "--model", model,
             "--system-prompt", system,
             "--safe-mode", "--strict-mcp-config", "--disable-slash-commands",
@@ -326,7 +386,8 @@ class ClaudeCodeModelClient:
         return argv
 
     def complete(
-        self, tier: str, system: str, prompt: str, tools: list[str] | None = None
+        self, tier: str, system: str, prompt: str, tools: list[str] | None = None,
+        images: list[bytes] | None = None,
     ) -> ModelResponse:
         import json
         import os
@@ -339,14 +400,21 @@ class ClaudeCodeModelClient:
             raise ModelUnavailable(
                 f"the `{self.claude_bin}` CLI was not found on PATH "
                 "(install Claude Code, or set HIVE_CLAUDE_BIN)")
-        argv = self.command(model, self.effort.get(tier), system, tools or [])
+        stream = bool(images)
+        argv = self.command(model, self.effort.get(tier), system, tools or [], stream=stream)
         argv[0] = binary
         env = {k: v for k, v in os.environ.items() if k not in _API_KEY_ENV}
+        stdin = prompt
+        if stream:
+            # Images ride inside the message itself, so no file tool is ever
+            # switched on to read them (probe on the plan, 2026-11-28).
+            stdin = json.dumps({"type": "user", "message": {"role": "user", "content": (
+                _image_blocks(images or []) + [{"type": "text", "text": prompt}])}}) + "\n"
 
         with tempfile.TemporaryDirectory(prefix="hive-claude-") as workdir:
             try:
                 proc = self._run(
-                    argv, input=prompt, capture_output=True, text=True,
+                    argv, input=stdin, capture_output=True, text=True,
                     encoding="utf-8", errors="replace",
                     timeout=self.timeout, cwd=workdir, env=env,
                 )
@@ -357,7 +425,7 @@ class ClaudeCodeModelClient:
                 raise ModelUnavailable(f"could not start the Claude Code CLI: {exc}") from exc
 
         try:
-            data = json.loads(proc.stdout or "")
+            data = _stream_result(proc.stdout or "") if stream else json.loads(proc.stdout or "")
         except json.JSONDecodeError:
             detail = (proc.stderr or proc.stdout or "no output").strip()[:300]
             raise ModelUnavailable(
@@ -418,7 +486,8 @@ class OllamaModelClient:
         self.timeout = timeout
 
     def complete(
-        self, tier: str, system: str, prompt: str, tools: list[str] | None = None
+        self, tier: str, system: str, prompt: str, tools: list[str] | None = None,
+        images: list[bytes] | None = None,
     ) -> ModelResponse:
         import json
         import urllib.request
@@ -430,6 +499,12 @@ class OllamaModelClient:
                 "\n\n(Note: live web search is unavailable in this environment. "
                 "Answer from your knowledge and clearly mark claims you cannot verify.)"
             )
+        if images:
+            # The default local model can't see images; say so instead of
+            # letting it describe frames it never got.
+            prompt += (f"\n\n(Note: {len(images)} image(s) were attached, but this local "
+                       "model can't see them. Work from the text only and leave visual "
+                       "details empty.)")
         payload = json.dumps({
             "model": model,
             "stream": False,

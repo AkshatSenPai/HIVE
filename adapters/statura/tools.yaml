@@ -7,8 +7,9 @@ agents:
     # vault_read: the reel library (wiki/reels) and past approved packs
     # (outputs/post_pack). web_search is deliberately NOT granted yet: research
     # always uses a granted search, and a live search pass costs about $0.33,
-    # more than a whole post pack's ₹30 budget. Instagram reads (Business
-    # Discovery, comments) arrive with the reel library and waitlist builds.
+    # more than a whole post pack's ₹30 budget. No agent gets Instagram tools:
+    # the reel library (`hive reels`, reels.yaml) and the waitlist reply
+    # (`hive waitlist`) call Instagram themselves, outside any agent's prompt.
     tools: [vault_read]
   maker:
     tools: [vault_read]

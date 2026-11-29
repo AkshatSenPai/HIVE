@@ -93,6 +93,19 @@ HuggingFace. What's left:
 - [ ] 👤 Instagram Business/Creator account plus a Meta app (Instagram Login) with `instagram_business_basic` and `instagram_business_manage_comments`. **App review is needed** to reply to people without a role on the app, so submit early. Then add `HIVE_INSTAGRAM_TOKEN` and `HIVE_INSTAGRAM_USER_ID`, confirm the link in `waitlist.yaml`, and approve the card.
 - [ ] 🟢 First real reply: verify against the live API (the request shape follows Meta's private-replies docs, 2026-11-28).
 
+### Reel library (build plan item 8): built 2026-11-28
+- [x] 🟢 `actions/reel_library.py` and `actions/reel_media.py`, `adapters/statura/reels.yaml`, `hive reels [--scout-only]`.
+  - **Scout:** reads each listed creator's latest posts through Business Discovery and keeps their top reels by views.
+  - **Breaker:** looks at 8 frames (two from the hook) plus a Whisper transcript, the caption and the numbers. One Haiku call tags the hook, hook type, format and length. When there's no video link, it uses the cover or the caption.
+  - **Librarian:** one note per reel in `raw/reels/<creator>/`, and `wiki/reels/top-reels.md` ranked by reach (views ÷ followers), which is the note the post pack reads.
+  - **Guardrails:** each run is a job with its own cap ($0.25) and counts toward the day's cap. The kill switch stops it, a reel is never broken down twice, and captions and transcripts are fenced. Downloads come only from Meta's CDNs, with a size cap.
+  - Model clients take images now: content blocks on the API, and one stream-json message on the Claude plan with no tools switched on.
+  - **Live check, 2026-11-28:** the real Breaker prompt plus 8 frames through Haiku on the plan parsed cleanly, at $0.0012 a reel (200 reels is about ₹23). Tested against a fake Business Discovery API.
+- [ ] 👤 Facebook Login setup for Business Discovery, which isn't offered with the waitlist's Instagram Login: link @statura to a Facebook Page and get a User token with `instagram_basic`, `instagram_manage_insights` and `pages_read_engagement`. Then set `HIVE_INSTAGRAM_DISCOVERY_TOKEN`.
+- [ ] 👤 Pick 10–20 business or creator accounts for `creators:` in `reels.yaml`, check them with `--scout-only` ($0), then do the first real run.
+- [ ] 🟢 First real run against the live API: confirm which fields Business Discovery returns for reels (`thumbnail_url`, `media_product_type`), and how often the video link is missing.
+- [ ] 🟢 Run it weekly on its own once Phase 2 adds schedules; for now it's `hive reels` on demand.
+
 ### Free, buildable now (P1 remainder / polish)
 - [x] 🟢 **`vault_read` made real (2026-11-17).**
   - HIVE lays out `raw/`, `wiki/`, `outputs/` and a `CLAUDE.md` map in its own folder inside the owner's Obsidian vault (`HIVE_VAULT_DIR=…\ZenithVault\HIVE`).

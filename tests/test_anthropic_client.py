@@ -190,3 +190,23 @@ def test_coordinator_escalates_on_refusal(tmp_path):
     assert "model_refusal" in events
     # nothing went out for approval on a refused job
     assert rt.store.list_cards(status="pending") == []
+
+
+def test_images_are_sent_as_blocks_before_the_prompt(fake_sdk):
+    messages = fake_sdk(_response(text='{"hook_type": "question"}'))
+    AnthropicModelClient().complete("extractor", "sys", "Tag this reel.", images=[b"\xff\xd8a", b"\xff\xd8b"])
+    content = messages.requests[0]["messages"][0]["content"]
+    assert [b["type"] for b in content] == ["image", "image", "text"]
+    assert content[0]["source"] == {"type": "base64", "media_type": "image/jpeg", "data": "/9hh"}
+    assert content[-1] == {"type": "text", "text": "Tag this reel."}
+
+
+def test_stub_records_images_and_tags_reel_prompts():
+    from hive.agents.model import REEL_PROMPT_PREFIX, StubModelClient
+
+    stub = StubModelClient()
+    plain = stub.complete("extractor", "sys", "hello")
+    tagged = stub.complete("extractor", "sys", REEL_PROMPT_PREFIX + "\n...", images=[b"x"] * 8)
+    assert stub.image_requests == [("extractor", 8)]
+    assert tagged.text.startswith("{") and '"hook_type"' in tagged.text
+    assert tagged.input_tokens > plain.input_tokens + 8 * 500

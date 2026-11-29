@@ -220,3 +220,43 @@ def test_coordinator_escalates_when_backend_unavailable(tmp_path):
     events = [entry["type"] for entry in rt.trace.read(job.id)]
     assert "model_unavailable" in events
     assert rt.store.list_cards(status="pending") == []
+
+
+# -- images (the reel library's frames) -------------------------------------------
+
+def _stream(*events):
+    return "\n".join(json.dumps(e) for e in events) + "\n"
+
+
+def test_images_go_in_as_one_stream_json_message_with_no_tools():
+    """Frames ride inside the message (probe on the plan, 2026-11-28), so no
+    file tool is switched on to read them."""
+    run = FakeRun(stdout=_stream(
+        {"type": "system", "subtype": "init", "tools": []},
+        {"type": "assistant", "message": {"content": [{"type": "text", "text": "{}"}]}},
+        json.loads(_result(result='{"hook_type": "question"}', total_cost_usd=0.0009))))
+    response = make_client(run).complete("extractor", "sys", "Tag this reel.",
+                                         images=[b"\xff\xd8jpeg-one", b"\xff\xd8jpeg-two"])
+    argv = run.calls[0]["argv"]
+    assert _flag(argv, "--input-format") == "stream-json"
+    assert _flag(argv, "--output-format") == "stream-json" and "--verbose" in argv
+    assert _flag(argv, "--tools") == "" and "--allowedTools" not in argv
+    message = json.loads(run.calls[0]["input"])
+    content = message["message"]["content"]
+    assert message["type"] == "user" and [b["type"] for b in content] == ["image", "image", "text"]
+    assert content[0]["source"]["media_type"] == "image/jpeg"
+    assert content[2]["text"] == "Tag this reel."
+    assert response.text == '{"hook_type": "question"}' and response.usd == 0.0009
+
+
+def test_a_stream_with_no_result_line_is_unavailable():
+    run = FakeRun(stdout=_stream({"type": "system", "subtype": "init"}), returncode=1)
+    with pytest.raises(ModelUnavailable, match="no result"):
+        make_client(run).complete("extractor", "sys", "x", images=[b"img"])
+
+
+def test_text_only_calls_are_unchanged():
+    run = FakeRun(stdout=_result())
+    make_client(run).complete("extractor", "sys", "plain prompt")
+    assert "--input-format" not in run.calls[0]["argv"]
+    assert run.calls[0]["input"] == "plain prompt"

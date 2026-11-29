@@ -15,6 +15,7 @@
   hive watch [--interval N]      watch <data_dir>/inbox for dropped files
   hive telegram [--once]         approval cards on your phone: push new cards, take Approve/Reject taps
   hive waitlist [--once]         reply to "Comment STATURA" with the waitlist link (after you approve the text once)
+  hive reels [--scout-only]      refresh the reel library: top reels from reels.yaml's creators, tagged and filed
   hive eval [--workflow N] [--backend stub|ollama|claude_code|anthropic]
                                  run the adapter's golden eval cases
 """
@@ -304,6 +305,44 @@ def cmd_waitlist(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_reels(args: argparse.Namespace) -> int:
+    """Refresh the reel library: Scout -> Breaker -> Librarian."""
+    from hive.actions.reel_library import make_reel_library, reach
+
+    rt = _runtime(args)
+    library = make_reel_library(rt)
+    if library is None:
+        print("The reel library is off. It needs HIVE_INSTAGRAM_DISCOVERY_TOKEN (a Facebook Login "
+              "token; see the README) and an Instagram account id in .env, and a reels.yaml in "
+              "the adapter (try: -a adapters/statura).")
+        return 1
+    result = library.run(scout_only=args.scout_only)
+    for error in result["errors"]:
+        print(f"! {error}")
+    if result["stopped"] and not result["job"]:
+        print(f"Nothing broken down: {result['stopped']}.")
+    if args.scout_only:
+        print(f"Scout found {len(result['found'])} top reels from {result['creators']} creators "
+              "(no model calls, $0):")
+        for reel in result["found"]:
+            multiple = reach(reel)
+            numbers = f"{reel['views']:,} views" if reel.get("views") is not None else "views hidden"
+            print(f"  @{reel['creator']:<20} {numbers:<16} "
+                  + (f"{multiple:5.1f}x reach  " if multiple is not None else "")
+                  + ("video" if reel.get("media_url") else "no video link")
+                  + f"  {reel.get('permalink', '')}")
+        return 1 if result["errors"] and not result["found"] else 0
+    print(f"Scout: {len(result['found'])} top reels from {result['creators']} creators "
+          f"({result['already']} already in the library).")
+    print(f"Breaker: {len(result['broken'])} new reels tagged, {len(result['failed'])} failed, "
+          f"${result['usd']:.4f}" + (f" (job {result['job']})" if result["job"] else "") + ".")
+    if result["stopped"] and result["job"]:
+        print(f"Stopped early: {result['stopped']}; {result['left']} reels wait for the next run.")
+    if result["digest"]:
+        print(f"Librarian: {result['digest']} rewritten; one note per reel under raw/reels/.")
+    return 1 if result["errors"] and not result["found"] else 0
+
+
 def cmd_telegram(args: argparse.Namespace) -> int:
     """Approval cards on the owner's phone, without the web server."""
     from hive.governance.telegram import make_telegram_approvals
@@ -382,6 +421,11 @@ def main(argv: list[str] | None = None) -> int:
     p_waitlist = sub.add_parser("waitlist")
     p_waitlist.add_argument("--once", action="store_true", help="one check, then exit")
     p_waitlist.set_defaults(func=cmd_waitlist)
+
+    p_reels = sub.add_parser("reels")
+    p_reels.add_argument("--scout-only", action="store_true",
+                         help="list what Scout finds; no model calls, no notes, $0")
+    p_reels.set_defaults(func=cmd_reels)
 
     p_telegram = sub.add_parser("telegram")
     p_telegram.add_argument("--once", action="store_true", help="one push-and-check pass, then exit")

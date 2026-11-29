@@ -42,6 +42,11 @@ class HiveConfig(BaseModel):
     instagram_token: str | None = None      # Instagram User access token
     instagram_user_id: str | None = None    # the professional account's IG user id
     instagram_api_version: str = "v25.0"
+    # Instagram Business Discovery (Instagram API with Facebook Login): the reel
+    # library reads other creators' reels. It isn't offered with Instagram Login,
+    # so it has its own Facebook User token. Unset => `hive reels` stays off.
+    instagram_discovery_token: str | None = None
+    instagram_discovery_user_id: str | None = None  # unset => instagram_user_id
     # Email send path: "outbox" writes .eml files to <data_dir>/outbox ($0, no
     # creds — you send them yourself); "smtp" sends for real via any provider.
     email_backend: str = "outbox"
@@ -128,6 +133,10 @@ class HiveConfig(BaseModel):
             kwargs["instagram_user_id"] = igu
         if igv := os.environ.get("HIVE_INSTAGRAM_API_VERSION"):
             kwargs["instagram_api_version"] = igv
+        if igdt := os.environ.get("HIVE_INSTAGRAM_DISCOVERY_TOKEN"):
+            kwargs["instagram_discovery_token"] = igdt
+        if igdu := os.environ.get("HIVE_INSTAGRAM_DISCOVERY_USER_ID"):
+            kwargs["instagram_discovery_user_id"] = igdu
         if eb := os.environ.get("HIVE_EMAIL_BACKEND"):
             kwargs["email_backend"] = eb.lower()
         if ef := os.environ.get("HIVE_EMAIL_FROM"):
