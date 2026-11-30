@@ -14,6 +14,10 @@ autonomy:
 review:
   enabled: true
   max_reworks: 1              # a weak draft goes back once, then HIVE asks the owner
+  # Sonnet reviews instead of Opus (2026-11-29, owner's OK). Opus reviews
+  # were about 44% of a pack's cost, and a rework took packs close to the
+  # ₹30 cap. Checked against the post-pack eval cases before keeping it.
+  tier: specialist
 
 budgets:
   # USD; rupee figures at about Rs 94 per dollar.

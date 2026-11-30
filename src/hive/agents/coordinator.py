@@ -391,7 +391,10 @@ class Coordinator(Agent):
                 "If revise, follow with concrete, actionable feedback the specialist "
                 "can apply — name what is missing or wrong, not just that it is."
             )
-            response = self.ask_model(ctx, prompt)
+            # Which model reviews is the adapter's call (policies.yaml
+            # `review.tier`, checked when the adapter loads); default: planner.
+            tier = self.adapter.policies.get("review", {}).get("tier") or self.tier
+            response = self.ask_model(ctx, prompt, tier=tier)
         finally:
             ctx.tools = saved_tools
         verdict, feedback = _parse_verdict(response.text)

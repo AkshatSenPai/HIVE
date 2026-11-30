@@ -78,6 +78,14 @@ HuggingFace. What's left:
     - The SOP gives the exact founding-offer wording.
   - Run 2 cost $0.24 (about Rs 22) with one rework, because the founding-offer wording was loose; that is now fixed in the SOP.
   - About 60% of a pack's cost is Opus planning and reviews.
+- [x] 🟢 **Post-pack reviews moved to Sonnet (2026-11-29).** The setting is `review.tier: specialist` in Statura's `policies.yaml`; any adapter can set it, and planning stays on Opus.
+  - **Live evals on the plan:** all 3 cases passed.
+    - `strong_session`: $0.13
+    - `anime_bait`: $0.14
+    - `thin_notes`: $0.22, with two reworks
+  - The earlier Opus-reviewed dry runs cost $0.24–0.30. A review call now costs about $0.022, against $0.041 on Opus.
+  - Sonnet still sends weak work back with specific feedback: `thin_notes` was asked to fix its hook angle and its draft.
+  - Opus planning (about $0.03–0.04) is now the biggest single call.
 - [x] 🟢 **Eval cases (plan item 6), first pass.**
   - Three post-pack golden cases: `strong_session`, `anime_bait`, `thin_notes`. Each checks the structure, the Rs 30 cap, "Comment STATURA", that numbers come from the notes, that no anime names appear, and that no lifts are invented.
   - Market-scan evals now require a real web search and links, which fails a scan with invented demand signals.

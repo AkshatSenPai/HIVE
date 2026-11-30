@@ -40,6 +40,10 @@ DEFAULT_EFFORT: dict[str, str] = {
     "frontier": "high",
 }
 
+# Tiers an adapter may pick for the coordinator's reviews (policies.yaml
+# `review.tier`). Frontier is left out: it must be proposed to the owner first.
+REVIEW_TIERS = ("planner", "specialist", "extractor")
+
 # Coordinator review prompts start with this exact prefix — the stub (and test
 # doubles) key on it to return well-formed verdicts for review calls only.
 REVIEW_PROMPT_PREFIX = "Review a specialist's output against its acceptance criterion."

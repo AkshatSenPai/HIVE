@@ -65,44 +65,49 @@ class Agent:
     role_prompt: str = "You are a specialist agent."
 
     def ask_model(
-        self, ctx: AgentContext, prompt: str, tools: list[str] | None = None
+        self, ctx: AgentContext, prompt: str, tools: list[str] | None = None,
+        tier: str | None = None,
     ) -> ModelResponse:
         """The single chokepoint for model access — kill switch, budget,
-        least-privilege tool check, trace. In that order."""
+        least-privilege tool check, trace. In that order. `tier` overrides the
+        agent's own tier for this call (the coordinator's reviews, when the
+        adapter's policies pick a review tier)."""
         ctx.kill_switch.check()
         ctx.budget.charge_step()
+        tier = tier or self.tier
         requested = tools or []
         denied = [t for t in requested if t not in ctx.tools]
         if denied:
             raise ToolNotPermitted(self.name, denied)  # PRD §11.3, hard stop
         system = f"{self.role_prompt}\n\nBusiness profile:\n{ctx.profile}"
         try:
-            response = ctx.model.complete(self.tier, system, prompt, tools=requested)
+            response = ctx.model.complete(tier, system, prompt, tools=requested)
         except ModelRefusal as refusal:
             # A declined call still consumed tokens — attribute them, then let
             # the coordinator escalate (no retry on another model, no guessing).
             self._account(ctx, refusal.response, requested, prompt, event="model_refusal",
                           extra={"category": refusal.category,
-                                 "explanation": refusal.explanation})
+                                 "explanation": refusal.explanation}, tier=tier)
             raise
         except ModelUnavailable as exc:
             # Nothing came back (CLI missing, plan limit, timeout): no tokens to
             # charge, but the attempt is traced before the coordinator escalates.
             ctx.trace.record(ctx.job_id, "model_unavailable", agent=self.name,
-                             payload={"tier": self.tier, "error": str(exc)[:300]})
+                             payload={"tier": tier, "error": str(exc)[:300]})
             raise
-        self._account(ctx, response, requested, prompt, event="model_call")
+        self._account(ctx, response, requested, prompt, event="model_call", tier=tier)
         return response
 
     def _account(self, ctx: AgentContext, response: ModelResponse, tools: list[str],
-                 prompt: str, event: str, extra: dict | None = None) -> None:
+                 prompt: str, event: str, extra: dict | None = None,
+                 tier: str | None = None) -> None:
         """Trace a model call, then charge its tokens/$ to the job budget.
 
         Trace first: the charge raises BudgetExceeded when this call crosses a
         cap, and the call that crossed it must still be on the record (it is
         usually the most expensive one)."""
         payload = {
-            "tier": self.tier, "model": response.model,
+            "tier": tier or self.tier, "model": response.model,
             "tools": tools, "prompt": prompt[:200], **(extra or {}),
         }
         if tools:

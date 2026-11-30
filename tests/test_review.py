@@ -142,3 +142,40 @@ def test_review_can_be_disabled(tmp_path):
     assert "review" not in trace_types(rt, job)
     # only 3 model calls: plan check, brief, draft — no review calls
     assert len(rt.model.calls) == 3
+
+
+# -- which model reviews (policies.yaml `review.tier`) ----------------------------
+
+def _tiers(model, review: bool) -> list[str]:
+    return [tier for tier, prompt in model.calls if prompt.startswith(REVIEW_PROMPT_PREFIX) == review]
+
+
+def test_reviews_use_the_planner_unless_the_adapter_says_otherwise(runtime):
+    runtime.trigger(lead())
+    assert _tiers(runtime.model, review=True) == ["planner", "planner"]
+
+
+def test_review_tier_follows_the_adapter_policy(tmp_path):
+    model = StubModelClient()
+    rt = make_runtime(tmp_path, model)
+    rt.adapter.policies.setdefault("review", {})["tier"] = "specialist"
+    job = rt.trigger(lead())
+    assert _tiers(model, review=True) == ["specialist", "specialist"]
+    assert "planner" in _tiers(model, review=False)   # planning stays on the planner tier
+    calls = [e for e in rt.trace.read(job.id) if e["type"] == "model_call" and e["agent"] == "coordinator"]
+    assert [c["payload"]["tier"] for c in calls] == ["planner", "specialist", "specialist"]
+
+
+@pytest.mark.parametrize("tier", ["frontier", "sonet", ""])
+def test_an_unknown_review_tier_is_refused_when_the_adapter_loads(tmp_path, tier):
+    import shutil
+
+    from hive.adapter import load_adapter
+
+    adapter = tmp_path / "adapter"
+    shutil.copytree(EXAMPLE_ADAPTER, adapter)
+    policies = adapter / "policies.yaml"
+    policies.write_text(policies.read_text(encoding="utf-8").replace(
+        "review:", f"review:\n  tier: '{tier}'", 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="review.tier"):
+        load_adapter(adapter)

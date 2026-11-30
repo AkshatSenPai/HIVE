@@ -43,6 +43,18 @@ def _load_yaml(path: Path) -> dict[str, Any]:
     return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
 
+def _check_policies(policies: dict[str, Any], root: Path) -> dict[str, Any]:
+    """Refuse settings that would otherwise be quietly ignored or rerouted."""
+    from hive.agents.model import REVIEW_TIERS
+
+    review = policies.get("review") or {}
+    if "tier" in review and review["tier"] not in REVIEW_TIERS:
+        raise ValueError(
+            f"{root.name}/policies.yaml: review.tier must be one of "
+            f"{', '.join(REVIEW_TIERS)}, not {review['tier']!r}")
+    return policies
+
+
 def load_adapter(adapter_dir: str | Path) -> BusinessAdapter:
     root = Path(adapter_dir).resolve()
     if not root.is_dir():
@@ -56,6 +68,6 @@ def load_adapter(adapter_dir: str | Path) -> BusinessAdapter:
         profile=profile_path.read_text(encoding="utf-8"),
         workflows=load_sops(root / "workflows") if (root / "workflows").is_dir() else {},
         tools=_load_yaml(root / "tools.yaml"),
-        policies=_load_yaml(root / "policies.yaml"),
+        policies=_check_policies(_load_yaml(root / "policies.yaml"), root),
         metrics=_load_yaml(root / "metrics.yaml"),
     )
