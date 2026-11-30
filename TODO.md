@@ -86,6 +86,10 @@ HuggingFace. What's left:
   - The earlier Opus-reviewed dry runs cost $0.24–0.30. A review call now costs about $0.022, against $0.041 on Opus.
   - Sonnet still sends weak work back with specific feedback: `thin_notes` was asked to fix its hook angle and its draft.
   - Opus planning (about $0.03–0.04) is now the biggest single call.
+- [x] 🟢 **Opus fit check switched off for post packs (2026-11-30).** The setting is `planning.fit_check: false` in Statura's `policies.yaml`; other adapters keep the check unless they set it.
+  - The check asked Opus whether the SOP fits the request. The answer was kept on the plan, but nothing acted on it.
+  - A post pack now makes no Opus calls, which saves about $0.03–0.04 a pack.
+  - Tests pass. The live evals haven't been rerun yet, because the Claude plan hit its 5-hour limit on 2026-11-30.
 - [x] 🟢 **Eval cases (plan item 6), first pass.**
   - Three post-pack golden cases: `strong_session`, `anime_bait`, `thin_notes`. Each checks the structure, the Rs 30 cap, "Comment STATURA", that numbers come from the notes, that no anime names appear, and that no lifts are invented.
   - Market-scan evals now require a real web search and links, which fails a scan with invented demand signals.

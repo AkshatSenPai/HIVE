@@ -67,16 +67,17 @@ def test_post_pack_budget_is_about_30_rupees():
     assert adapter.workflows["post_pack"].budget["max_usd"] == 0.32
 
 
-def test_sonnet_reviews_the_post_pack_and_opus_still_plans(tmp_path):
-    """Opus reviews were about 44% of a pack's cost (dry runs, 2026-11-28)."""
+def test_a_post_pack_makes_no_opus_calls(tmp_path):
+    """Opus reviews were about 44% of a pack's cost (dry runs, 2026-11-28), so
+    Sonnet reviews; the Opus fit check (about $0.03-0.04) is off too."""
     from hive.agents.model import REVIEW_PROMPT_PREFIX
 
     rt = statura_runtime(tmp_path)
-    rt.trigger(gym_notes())
+    job = rt.trigger(gym_notes())
+    assert job.state is JobState.AWAITING_APPROVAL
     reviews = {tier for tier, prompt in rt.model.calls if prompt.startswith(REVIEW_PROMPT_PREFIX)}
     assert reviews == {"specialist"}
-    assert ("planner" in {tier for tier, prompt in rt.model.calls
-                          if not prompt.startswith(REVIEW_PROMPT_PREFIX)})
+    assert "planner" not in {tier for tier, _ in rt.model.calls}
 
 
 # -- the post pack, end to end on the stub ------------------------------------

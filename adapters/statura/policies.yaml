@@ -19,6 +19,12 @@ review:
   # ₹30 cap. Checked against the post-pack eval cases before keeping it.
   tier: specialist
 
+planning:
+  # No Opus fit check before a pack (2026-11-30, owner's OK). Each trigger
+  # maps to one fixed SOP and nothing read the answer; it cost about
+  # $0.03-0.04 a pack.
+  fit_check: false
+
 budgets:
   # USD; rupee figures at about Rs 94 per dollar.
   per_job:

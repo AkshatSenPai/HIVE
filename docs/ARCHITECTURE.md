@@ -151,7 +151,10 @@ unauthenticated by design. Revisit if HIVE ever becomes multi-user/hosted.
    (`planner`, `specialist` or `extractor`; checked when the adapter loads,
    and `frontier` is refused). Planning stays on the planner tier. Statura
    reviews on Sonnet (2026-11-29), because Opus reviews were about 44% of a
-   post pack's cost.
+   post pack's cost. The planner's fit check ("does this SOP fit the
+   trigger?") is kept on the plan, but nothing acts on its answer yet, so
+   `planning.fit_check: false` switches it off. Statura does (2026-11-30),
+   so a post pack makes no Opus calls.
 5. ~~Global daily budget not enforced.~~ **Fixed 2026-07-06:** before a job
    runs, the day's spend (UTC, from the jobs DB) is checked against
    `budgets.global_daily.max_usd`; at/over the cap the job is refused at

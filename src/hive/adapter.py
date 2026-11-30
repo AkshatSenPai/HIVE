@@ -52,6 +52,13 @@ def _check_policies(policies: dict[str, Any], root: Path) -> dict[str, Any]:
         raise ValueError(
             f"{root.name}/policies.yaml: review.tier must be one of "
             f"{', '.join(REVIEW_TIERS)}, not {review['tier']!r}")
+    planning = policies.get("planning") or {}
+    if not isinstance(planning, dict):
+        raise ValueError(f"{root.name}/policies.yaml: planning must be a mapping")
+    if "fit_check" in planning and not isinstance(planning["fit_check"], bool):
+        raise ValueError(
+            f"{root.name}/policies.yaml: planning.fit_check must be true or false, "
+            f"not {planning['fit_check']!r}")
     return policies
 
 

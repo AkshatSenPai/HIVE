@@ -179,3 +179,45 @@ def test_an_unknown_review_tier_is_refused_when_the_adapter_loads(tmp_path, tier
         "review:", f"review:\n  tier: '{tier}'", 1), encoding="utf-8")
     with pytest.raises(ValueError, match="review.tier"):
         load_adapter(adapter)
+
+
+# -- the planner's fit check (policies.yaml `planning.fit_check`) ------------------
+
+FIT_CHECK = "Does this SOP fit the trigger?"
+
+
+def _plan_notes(rt) -> str:
+    from hive.artifacts import Plan
+
+    return next(a.notes for a in rt.coordinator.artifacts.values() if isinstance(a, Plan))
+
+
+def test_the_fit_check_runs_unless_the_adapter_says_otherwise(runtime):
+    runtime.trigger(lead())
+    assert sum(FIT_CHECK in prompt for _, prompt in runtime.model.calls) == 1
+
+
+def test_the_fit_check_can_be_switched_off(tmp_path):
+    model = StubModelClient()
+    rt = make_runtime(tmp_path, model)
+    rt.adapter.policies["planning"] = {"fit_check": False}
+    job = rt.trigger(lead())
+    assert job.state is JobState.AWAITING_APPROVAL
+    assert not any(FIT_CHECK in prompt for _, prompt in model.calls)
+    assert len(model.calls) == 4  # brief, draft and their two reviews
+    assert "planning.fit_check is off" in _plan_notes(rt)
+
+
+@pytest.mark.parametrize("value", ["'false'", "1", "maybe"])
+def test_a_fit_check_that_isnt_true_or_false_is_refused(tmp_path, value):
+    import shutil
+
+    from hive.adapter import load_adapter
+
+    adapter = tmp_path / "adapter"
+    shutil.copytree(EXAMPLE_ADAPTER, adapter)
+    policies = adapter / "policies.yaml"
+    policies.write_text(policies.read_text(encoding="utf-8")
+                        + f"\nplanning:\n  fit_check: {value}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="planning.fit_check"):
+        load_adapter(adapter)

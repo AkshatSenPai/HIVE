@@ -4,7 +4,8 @@ Decomposes jobs against the SOP, staffs specialists, reviews outputs,
 assembles deliverables, and decides human involvement. Planning quality is
 the product; for P0 the plan is derived 1:1 from the SOP (a plan the owner
 already ratified by writing the SOP), with one planner-tier model call to
-sanity-check fit. Free-form planning comes later, behind the eval harness.
+sanity-check fit, which an adapter can switch off. Free-form planning comes
+later, behind the eval harness.
 
 Never does specialist work. Never sends anything (PRD §5).
 """
@@ -285,14 +286,20 @@ class Coordinator(Agent):
             )
             for s in sop.steps
         ]
-        review = self.ask_model(
-            ctx,
-            f"Job context: {job.context}\nSOP '{sop.name}' v{sop.version} steps: "
-            f"{[s.id for s in sop.steps]}. Does this SOP fit the trigger? Note any mismatch.",
-        )
+        # The fit check's answer is kept on the plan, but nothing acts on it
+        # yet, so an adapter can switch the call off (policies.yaml
+        # `planning.fit_check`). Statura does: about $0.03-0.04 a post pack.
+        if (self.adapter.policies.get("planning") or {}).get("fit_check", True):
+            notes = self.ask_model(
+                ctx,
+                f"Job context: {job.context}\nSOP '{sop.name}' v{sop.version} steps: "
+                f"{[s.id for s in sop.steps]}. Does this SOP fit the trigger? Note any mismatch.",
+            ).text
+        else:
+            notes = "No fit check: planning.fit_check is off in policies.yaml."
         plan = Plan(
             goal=sop.description or sop.name, workflow=sop.name,
-            steps=steps, notes=review.text, produced_by=self.name, job_id=job.id,
+            steps=steps, notes=notes, produced_by=self.name, job_id=job.id,
         )
         self._keep(job, plan)
         return plan
