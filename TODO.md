@@ -89,7 +89,11 @@ HuggingFace. What's left:
 - [x] 🟢 **Opus fit check switched off for post packs (2026-11-30).** The setting is `planning.fit_check: false` in Statura's `policies.yaml`; other adapters keep the check unless they set it.
   - The check asked Opus whether the SOP fits the request. The answer was kept on the plan, but nothing acted on it.
   - A post pack now makes no Opus calls, which saves about $0.03–0.04 a pack.
-  - Tests pass. The live evals haven't been rerun yet, because the Claude plan hit its 5-hour limit on 2026-11-30.
+  - **Live evals on the plan (2026-11-30):** all 3 cases passed, and every call ran on Sonnet.
+    - `strong_session`: $0.096, against $0.13 with the fit check
+    - `thin_notes`: $0.096, with no reworks this time (it had two before)
+    - `anime_bait`: $0.148, with one rework. The reviewer caught "day 41", a number that wasn't in the notes.
+  - A pack with no rework now costs about $0.10 (Rs 9), and one with a rework about $0.15 (Rs 14). The cap is $0.32.
 - [x] 🟢 **Eval cases (plan item 6), first pass.**
   - Three post-pack golden cases: `strong_session`, `anime_bait`, `thin_notes`. Each checks the structure, the Rs 30 cap, "Comment STATURA", that numbers come from the notes, that no anime names appear, and that no lifts are invented.
   - Market-scan evals now require a real web search and links, which fails a scan with invented demand signals.
