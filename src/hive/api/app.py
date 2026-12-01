@@ -310,10 +310,20 @@ def create_app(runtime: Runtime | None = None, web_dir: Path | None = None) -> F
             raise HTTPException(500, f"speech synthesis failed: {exc}") from exc
         return Response(content=wav, media_type="audio/wav")
 
+    @app.get("/morning")
+    def morning(channel: bool = True) -> dict[str, str]:
+        """The morning brief: what's waiting, the last 24 hours, today's
+        schedules and the YouTube numbers (channel=false skips YouTube)."""
+        from hive.governance.morning import build_morning_brief, channel_report
+
+        with rt.lock:
+            brief = build_morning_brief(rt, channel=channel_report if channel else None)
+        return {"text": brief.text, "spoken": brief.spoken}
+
     @app.post("/digest/send")
     def digest_send() -> dict[str, Any]:
-        """Deliver the digest through every configured sink right now.
-        Counts as today's scheduled send."""
+        """Deliver the morning brief through every configured sink right now
+        (the vault keeps the full digest with it). Counts as today's send."""
         from hive.governance.delivery import DigestScheduler
 
         return {"results": DigestScheduler(rt).deliver()}

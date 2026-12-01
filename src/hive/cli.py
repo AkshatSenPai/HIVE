@@ -12,7 +12,8 @@
   hive approvals                 show pending approval cards
   hive approve <card_id> [note]  approve a card
   hive reject  <card_id> [note]  reject a card
-  hive digest [--send]           print the daily digest (--send: deliver via sinks)
+  hive morning [--send]          print the morning brief (--send: deliver it now, as today's)
+  hive digest [--send]           print the full ops digest (--send: deliver the morning brief now)
   hive ratify <step_key>         ratify a proposed autonomy upgrade
   hive trace <job_id>            dump a job's trace
   hive serve [--host --port]     run the HTTP API + UI + inbox watcher (+ Telegram cards, if set up)
@@ -190,16 +191,36 @@ def _decide(args: argparse.Namespace, status: ApprovalStatus) -> int:
     return 0
 
 
+def _deliver_morning(rt: Runtime) -> None:
+    from hive.governance.delivery import DigestScheduler
+
+    print("delivering the morning brief:")
+    for result in DigestScheduler(rt).deliver():
+        mark = "ok" if result["ok"] else "FAILED"
+        print(f"  [{mark}] {result['sink']}: {result['detail']}")
+
+
 def cmd_digest(args: argparse.Namespace) -> int:
     rt = _runtime(args)
     print(build_digest(rt.store, rt.adapter.policies))
     if args.send:
-        from hive.governance.delivery import DigestScheduler
+        print()
+        _deliver_morning(rt)
+    return 0
 
-        print("\ndelivering:")
-        for result in DigestScheduler(rt).deliver():
-            mark = "ok" if result["ok"] else "FAILED"
-            print(f"  [{mark}] {result['sink']}: {result['detail']}")
+
+def cmd_morning(args: argparse.Namespace) -> int:
+    """The morning brief: what's waiting, the last 24 hours, today, the channel."""
+    from hive.governance.morning import build_morning_brief, channel_report
+
+    rt = _runtime(args)
+    if args.send:  # deliver() builds the same brief, so it isn't printed twice
+        _deliver_morning(rt)
+        return 0
+    brief = build_morning_brief(rt, channel=None if args.no_channel else channel_report)
+    print(brief.text)
+    if args.spoken:
+        print("\nvoice note script:\n" + brief.spoken)
     return 0
 
 
@@ -296,7 +317,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         target=source.watch, name="hive-inbox-watcher", daemon=True
     ).start()
     scheduler = DigestScheduler(rt)
-    threading.Thread(  # daily digest delivery rides along too
+    threading.Thread(  # the morning brief rides along too
         target=scheduler.watch, name="hive-digest-scheduler", daemon=True
     ).start()
     from hive.governance.telegram import make_telegram_approvals
@@ -324,7 +345,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
     print(f"  webhook:  POST {base}/events  "
           + ("(enabled)" if rt.config.webhook_token else "(disabled — set HIVE_WEBHOOK_TOKEN)"))
     sinks = ", ".join(s.name for s in scheduler.sinks)
-    print(f"  digest:   daily at {rt.config.digest_time} -> {sinks}"
+    voice = f", voice note in {rt.config.brief_voice}" if rt.config.brief_voice else ""
+    print(f"  morning:  brief daily at {rt.config.digest_time} -> {sinks}{voice}"
           + ("" if rt.config.telegram_bot_token else "   (telegram dormant — set HIVE_TELEGRAM_BOT_TOKEN + HIVE_TELEGRAM_CHAT_ID)"))
     print("  phone:    " + (f"approval cards to Telegram, checked every {phone.poll_seconds:.0f}s"
                              if phone else "off (set HIVE_TELEGRAM_BOT_TOKEN + HIVE_TELEGRAM_CHAT_ID)"))
@@ -458,6 +480,12 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("demo").set_defaults(func=cmd_demo)
     sub.add_parser("status").set_defaults(func=cmd_status)
     sub.add_parser("approvals").set_defaults(func=cmd_approvals)
+
+    p_morning = sub.add_parser("morning")
+    p_morning.add_argument("--send", action="store_true", help="deliver it now (counts as today's)")
+    p_morning.add_argument("--no-channel", action="store_true", help="skip the YouTube numbers")
+    p_morning.add_argument("--spoken", action="store_true", help="also print the voice note's script")
+    p_morning.set_defaults(func=cmd_morning)
 
     p_digest = sub.add_parser("digest")
     p_digest.add_argument("--send", action="store_true")

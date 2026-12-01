@@ -224,6 +224,34 @@ class LocalVoiceBackend:
         return buf.getvalue()
 
 
+_OPUS_RATES = (8000, 12000, 16000, 24000, 48000)
+
+
+def ogg_opus(wav_bytes: bytes) -> bytes:
+    """WAV -> OGG/Opus, the format Telegram plays as a voice message.
+    Needs soundfile (the [voice] extra); its bundled libsndfile encodes Opus."""
+    import numpy as np
+    import soundfile as sf
+
+    samples, rate = sf.read(io.BytesIO(wav_bytes), dtype="float32")
+    if samples.ndim > 1:
+        samples = samples.mean(axis=1)
+    if rate not in _OPUS_RATES and samples.size:  # Opus takes only these rates
+        n_out = int(round(samples.size * 24000 / rate))
+        samples = np.interp(np.linspace(0, samples.size - 1, n_out), np.arange(samples.size),
+                            samples).astype(np.float32)
+        rate = 24000
+    buf = io.BytesIO()
+    sf.write(buf, samples, rate, format="OGG", subtype="OPUS")
+    return buf.getvalue()
+
+
+def kokoro_lang_for(voice: str) -> str:
+    """Kokoro voices start with their language: af_heart is American (a),
+    bf_emma and bm_george are British (b)."""
+    return voice[:1]
+
+
 def make_voice_backend(config: "HiveConfig") -> VoiceBackend:
     if config.voice_backend == "local":
         model_dir = config.voice_model_dir

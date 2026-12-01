@@ -14,6 +14,7 @@ from hive.events.bus import Event
 from hive.governance.approvals import ApprovalStatus
 from hive.governance.delivery import DigestScheduler, TelegramSink, VaultSink, default_sinks
 from hive.governance.digest import build_digest
+from hive.governance.morning import MorningBrief
 from hive.policy.autonomy import AutonomyDial, AutonomyLevel, StepRecord
 from hive.runtime import Runtime
 from tests.conftest import EXAMPLE_ADAPTER
@@ -69,7 +70,7 @@ def test_due_respects_time_and_once_per_day(tmp_path):
 
 def test_deliver_archives_into_vault(tmp_path):
     rt = make_runtime(tmp_path)
-    results = DigestScheduler(rt).deliver(datetime(2026, 7, 6, 9, 0))
+    results = DigestScheduler(rt, channel=None).deliver(datetime(2026, 7, 6, 9, 0))
     assert results == [{"sink": "vault", "ok": True, "detail": results[0]["detail"]}]
     assert rt.vault.exists("digests/2026-07-06.md")
     assert "HIVE DAILY DIGEST" in rt.vault.read("digests/2026-07-06.md")
@@ -84,11 +85,11 @@ def test_sink_failure_reported_not_raised(tmp_path):
     class BrokenSink:
         name = "broken"
 
-        def send(self, text, date_str):
+        def send(self, brief, date_str):
             raise RuntimeError("boom")
 
     rt = make_runtime(tmp_path)
-    results = DigestScheduler(rt, sinks=[VaultSink(rt.vault), BrokenSink()]).deliver(
+    results = DigestScheduler(rt, sinks=[VaultSink(rt.vault), BrokenSink()], channel=None).deliver(
         datetime(2026, 7, 6, 9, 0)
     )
     assert results[0]["ok"] is True
@@ -123,9 +124,10 @@ def test_telegram_sink_payload(monkeypatch):
         return FakeResponse()
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    detail = TelegramSink("TOK123", "chat42").send("digest text", "2026-07-06")
+    brief = MorningBrief(text="brief text", spoken="Good morning.", digest="digest")
+    detail = TelegramSink("TOK123", "chat42").send(brief, "2026-07-06")
     assert "botTOK123/sendMessage" in captured["url"]
-    assert captured["body"] == {"chat_id": "chat42", "text": "digest text"}
+    assert captured["body"] == {"chat_id": "chat42", "text": "brief text"}
     assert "chat42" in detail
 
 

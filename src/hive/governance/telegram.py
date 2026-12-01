@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import json
 import threading
+import urllib.error
 import urllib.request
+import uuid
 from typing import TYPE_CHECKING, Any, Callable
 
 from hive.governance.approvals import ApprovalCard, ApprovalStatus
@@ -51,18 +53,48 @@ class TelegramClient:
 
     def call(self, method: str, **params: Any) -> Any:
         body = self._http(method, params) if self._http else self._post(method, params)
+        return self._result(method, body)
+
+    def upload(self, method: str, field: str, filename: str, data: bytes,
+               content_type: str, **params: Any) -> Any:
+        """A call with one file attached (sendVoice, sendDocument...). The
+        injected `http` gets the file as `(filename, data)` under `field`."""
+        if self._http:
+            return self._result(method, self._http(method, {**params, field: (filename, data)}))
+        boundary = f"hive-{uuid.uuid4().hex}"
+        body = bytearray()
+        for key, value in params.items():
+            text = value if isinstance(value, str) else json.dumps(value)
+            body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n"
+                     f"{text}\r\n").encode("utf-8")
+        body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; "
+                 f"filename=\"{filename}\"\r\nContent-Type: {content_type}\r\n\r\n").encode("utf-8")
+        body += data + f"\r\n--{boundary}--\r\n".encode("utf-8")
+        return self._result(method, self._send(method, bytes(body),
+                                               f"multipart/form-data; boundary={boundary}"))
+
+    @staticmethod
+    def _result(method: str, body: dict) -> Any:
         if not body.get("ok"):
             raise TelegramError(f"telegram {method} failed: {body.get('description', body)}")
         return body.get("result")
 
     def _post(self, method: str, params: dict) -> dict:
+        return self._send(method, json.dumps(params).encode("utf-8"), "application/json")
+
+    def _send(self, method: str, data: bytes, content_type: str) -> dict:
         request = urllib.request.Request(
             f"https://api.telegram.org/bot{self.bot_token}/{method}",
-            data=json.dumps(params).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            data=data, headers={"Content-Type": content_type},
         )
-        with urllib.request.urlopen(request, timeout=self.timeout) as raw:
-            return json.loads(raw.read().decode("utf-8"))
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as raw:
+                return json.loads(raw.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:  # Telegram explains a 400 in the body
+            try:
+                return json.loads(exc.read().decode("utf-8"))
+            except (ValueError, OSError):
+                raise TelegramError(f"telegram {method} failed: HTTP {exc.code}") from None
 
 
 def card_text(card: ApprovalCard) -> str:

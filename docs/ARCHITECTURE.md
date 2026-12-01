@@ -40,7 +40,8 @@ Event ──▶ EventBus ──▶ Coordinator ──▶ Job (FSM, SQLite)
 | Specialists (§5) | `agents/research.py`, `agents/maker.py` | stub-model ready; roster registered in the Coordinator |
 | Typed artifacts (§9) | `artifacts.py` | Brief/Draft/Plan/Deliverable/Escalation — the only handoff currency |
 | Approval cards (§3.1) | `governance/approvals.py` | artifact + reasoning + cost + effects; CLI render |
-| Digest (§3.2) | `governance/digest.py` + `governance/delivery.py` | jobs/spend (incl. today-vs-cap)/approvals/stuck/**improvement proposals** (earned autonomy upgrades + `hive ratify`). Scheduled daily (`digest_time`, default 09:00 local) inside `hive serve`; sinks: vault archive (`digests/YYYY-MM-DD.md`, Obsidian-visible) always, Telegram when free BotFather creds are set |
+| Digest (§3.2) | `governance/digest.py` + `governance/delivery.py` | jobs/spend (incl. today-vs-cap)/approvals/stuck/**improvement proposals** (earned autonomy upgrades + `hive ratify`). Archived daily with the morning brief |
+| Morning brief (build plan Phase 2, 2026-12-01) | `governance/morning.py` + `governance/delivery.py` | the daily message (`digest_time`, default 09:00 local) from `hive serve`: needs-you, the last 24 hours, today's schedules, YouTube. The served adapter's jobs only; no model, $0. Sinks: the vault (brief + full digest, `digests/YYYY-MM-DD.md`) always, Telegram when BotFather creds are set, plus a Kokoro voice note (`HIVE_BRIEF_VOICE`, OGG/Opus via `sendVoice`) |
 | Escalations (§3.3) | `governance/escalation.py` + `Escalation` artifact | stop-and-ask path wired through budget blowouts |
 | Autonomy dial (§3) | `policy/autonomy.py` | L0–L3, streak tracking, owner-ratified upgrades, rejection resets |
 | Gates (§11.1) | `policy/gates.py` | send/spend/publish/contract/live_settings; **spend never opens** |

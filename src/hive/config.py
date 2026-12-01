@@ -5,6 +5,7 @@ credentials stay in the environment / OS keychain, referenced by tools.yaml.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -68,6 +69,9 @@ class HiveConfig(BaseModel):
     kokoro_voice: str = "af_heart"     # Kokoro voice (af_heart, am_michael, bm_george, …)
     kokoro_lang: str = "a"             # a=American, b=British English
     voice_model_override: Path | None = None  # optional dir for the voice models; unset => shared HF cache
+    # The morning brief's voice note: a Kokoro voice such as bf_emma or bm_george
+    # (British). Unset => the brief goes as text only. Needs the [voice] extra.
+    brief_voice: str | None = None
 
     @property
     def outbox_dir(self) -> Path:
@@ -168,4 +172,10 @@ class HiveConfig(BaseModel):
             kwargs["kokoro_lang"] = kl
         if vmd := os.environ.get("HIVE_VOICE_MODEL_DIR"):
             kwargs["voice_model_override"] = Path(vmd)
+        if bv := os.environ.get("HIVE_BRIEF_VOICE", "").strip().lower():
+            if bv not in ("off", "none", "0", "false"):
+                if not re.fullmatch(r"[a-z][fm]_[a-z]+", bv):
+                    raise ValueError(f"HIVE_BRIEF_VOICE must be a Kokoro voice like bf_emma or "
+                                     f"bm_george, not {bv!r}")
+                kwargs["brief_voice"] = bv
         return cls(**kwargs)

@@ -25,7 +25,8 @@ hive eval              # run the adapter's golden eval cases (free, offline)
 hive demo              # inbound-event workflow: lead email -> proposal -> approval card
 hive approvals         # see the approval card the demo produced
 hive approve <card_id> # finish the job
-hive digest            # owner's summary view
+hive morning           # the morning brief: what's waiting, the last 24 hours, today
+hive digest            # the full ops digest
 hive trace <job_id>    # full replayable trace
 
 # owner-initiated workflow (second adapter, zero core changes):
@@ -181,7 +182,9 @@ and full API contract.
 | `GET /jobs/{id}/trace` | full replayable trace |
 | `GET /approvals` | pending approval cards |
 | `POST /approvals/{id}/decision` | `{"decision":"approve"\|"reject"\|"edit","note":""}` |
-| `GET /digest` | owner digest |
+| `GET /morning` | the morning brief: `text` (the Telegram message) and `spoken` (the voice note's script); `?channel=false` skips YouTube |
+| `POST /digest/send` | send the morning brief now (counts as today's) |
+| `GET /digest` | the full ops digest |
 | `GET`·`POST /killswitch` | read / toggle the global pause |
 
 CORS is open in dev so a separately-served frontend can call in; lock it down before production.
@@ -213,16 +216,39 @@ sending (you take it manual); **Reject** cancels. A send step that has earned
 L2 autonomy sends automatically, fully audited in the trace. The send always
 executes at the approval gate — no agent ever holds a send tool.
 
-### Daily digest
+### The morning brief (and the daily digest)
 
-`hive serve` delivers the digest once a day (`HIVE_DIGEST_TIME`, default
-09:00 local): archived to the vault at `digests/YYYY-MM-DD.md` (visible in
-Obsidian + the Memory page), and to **Telegram** if you set
-`HIVE_TELEGRAM_BOT_TOKEN` + `HIVE_TELEGRAM_CHAT_ID` (bots are free — message
-@BotFather to create one). Manual send: `hive digest --send`. The digest also
-surfaces **improvement proposals** — workflow steps that earned an autonomy
-upgrade through consecutive approvals — which you ratify with
-`hive ratify <step_key>` (or `POST /autonomy/ratify`).
+Once a day (`HIVE_DIGEST_TIME`, default 09:00 local) `hive serve` sends the
+**morning brief**, one short message:
+
+- **Needs you:** approvals waiting (with cost and how long they've waited) and
+  jobs escalated to you.
+- **Last 24 hours:** jobs finished by workflow, questions the router answered,
+  anything escalated or failed, the spend against the daily cap, and the month
+  so far.
+- **Today:** the schedules still to run today.
+- **YouTube:** subscribers, views and growth since about a week ago, and the
+  latest upload (only when channel status is set up).
+
+It goes to **Telegram** if you set `HIVE_TELEGRAM_BOT_TOKEN` +
+`HIVE_TELEGRAM_CHAT_ID` (bots are free; message @BotFather to create one), and
+it's archived with the full ops digest at `digests/YYYY-MM-DD.md` in the vault
+(visible in Obsidian and on the Memory page). It covers the adapter being
+served; another business's jobs stay in the full digest. No model call, so $0.
+
+**Voice note (optional):** set `HIVE_BRIEF_VOICE` to a Kokoro voice and a
+voice note of the brief follows the text, read on this machine (British:
+`bf_emma`, `bf_isabella`, `bm_george`, `bm_lewis`; American: `af_heart`...).
+It needs the `[voice]` extra (see Voice). A brief of about 50 words is about
+18 seconds of audio and takes 20-30 seconds to make on CPU, on a background
+thread. If the voice note fails, the text has already gone.
+
+`hive morning` prints today's brief (`--spoken` adds the voice note's script,
+`--no-channel` skips YouTube); `hive morning --send` sends it now and counts
+as today's. `hive digest` prints the full ops digest, which also surfaces
+**improvement proposals**: workflow steps that earned an autonomy upgrade
+through consecutive approvals, which you ratify with `hive ratify <step_key>`
+(or `POST /autonomy/ratify`).
 
 ### Approval cards on your phone (Telegram)
 
@@ -391,6 +417,8 @@ tests/                  # FSM, budgets, gates, fencing, adapter, pipeline, API
 | `HIVE_CLAUDE_TIMEOUT` | seconds per `claude_code` call        | `600` |
 | `HIVE_YOUTUBE_API_KEY` | YouTube Data API key for channel status (read-only) | — |
 | `HIVE_YOUTUBE_CHANNEL` | the channel to report on: `@handle` or `UC...` id | — |
+| `HIVE_DIGEST_TIME` | when the morning brief goes out, local `HH:MM` | `09:00` |
+| `HIVE_BRIEF_VOICE` | a Kokoro voice for the brief's voice note (`bf_emma`, `bm_george`...); unset = text only | — |
 
 **Free real AI:** with [Ollama](https://ollama.com) installed,
 `HIVE_MODEL_BACKEND=ollama hive -a adapters/venture-studio ask "..."` runs the

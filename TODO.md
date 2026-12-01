@@ -138,11 +138,16 @@ The owner wants HIVE to run the whole business, not only Statura's post packs, s
   - **Statura:** the reel library on Mondays at 07:00, and a YouTube snapshot nightly at 23:30. Both skip themselves until their keys are set.
   - **Checked with `hive serve` on the stub:** `POST /ask` returned a queued post pack in 0.05s, and the worker ran it to its approval card.
   - **Not done:** a job running when HIVE stops stays in its running state, because another process might be running it. It needs a manual cancel.
-- [ ] 🟢 **Daily brief on Telegram:** yesterday's jobs, spend and what's waiting, plus channel numbers, every morning, with an optional British Kokoro voice note.
+- [x] 🟢 **Morning brief on Telegram (2026-12-01).** `governance/morning.py`, `hive morning [--send]`, `GET /morning`.
+  - It replaces the old ops digest as the 09:00 message (`HIVE_DIGEST_TIME`), so there's one morning message, not two. The vault keeps the brief and the full digest together.
+  - **Contents:** what needs the owner (approvals with cost and age, escalated jobs), the last 24 hours (jobs finished by workflow, router questions, escalated or failed, spend against the cap, the month so far), today's schedules, and the YouTube numbers with about a week's growth. Only the served adapter's jobs. No model call, $0.
+  - **Voice note:** `HIVE_BRIEF_VOICE=bf_emma` (or another Kokoro voice) adds a voice note after the text: Kokoro WAV, then OGG/Opus via soundfile, then Telegram `sendVoice`. A fresh pipeline per brief, so the model isn't kept in memory. If the voice note fails, the text has already gone.
+  - **Live check, 2026-12-01:** `bf_emma` read a 50-word brief as 17.7s of OGG/Opus (76 KB), made in 24s on CPU, and Whisper transcribed it back word for word. `hive serve` on the stub served `/morning` and archived the brief to the vault.
+  - **Not checked:** a real Telegram send, because the bot token isn't set yet (below). The message and the voice upload are tested against a fake Telegram.
 - [ ] 🟢 **Ask HIVE from Telegram:** route the owner's Telegram messages through the router, so questions and gym notes work from the phone.
 - [ ] 🟢 **Per-step tool grants,** so creator outreach's find step can search without post packs paying for search.
 - [ ] 🟢 **Support agent:** draft replies to app users' questions for the owner to send.
-- [ ] 🟢 **Analyst connectors:** RevenueCat, Metricool and Meta Ads numbers for the brief.
+- [ ] 🟢 **Analyst connectors:** RevenueCat, Metricool and Meta Ads numbers for the morning brief.
 - [ ] 🟢 **Dashboard metric cards:** the API side only. The owner designs the UI.
 - [ ] 🟢 **Monthly new-SOPs check,** and real coordinator planning (below).
 - [ ] 🧊 **A faceless YouTube channel as its own adapter.** The BitsLogicReelAutomation repo (reviewed 2026-12-01) can't render videos without its author's private engine, and it has no license. HIVE has most of the parts already (research, Kokoro voice, approvals, caps); rendering is the new part.
