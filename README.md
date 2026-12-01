@@ -59,6 +59,50 @@ The router never sends or publishes anything. Its Haiku call is filed as a
 small `router` job, so it's traced and counts toward the daily cap. To skip
 routing, name the workflow: `hive ask -w post_pack "<notes>"`.
 
+### Schedules and the job queue
+
+**The queue.** `hive serve` runs one background worker. From then on, a
+job started from the dashboard, `POST /ask`, the webhook, the inbox or a
+schedule is saved as `queued` and the request returns at once. The worker runs
+queued jobs one at a time, oldest first, so a three-minute post pack no longer
+holds up whatever started it. The queue lives in the jobs database, so queued
+jobs survive a restart. While the kill switch is on, they wait. The CLI still
+runs jobs straight away; `hive queue` lists queued jobs and `hive queue --run`
+runs them without the server.
+
+**Schedules.** An adapter can list work to start on a timer in
+`schedules.yaml`, either a workflow with a fixed request or a built-in task:
+
+```yaml
+schedules:
+  - name: reel_library
+    every: monday          # day | weekdays | monday ... sunday | month
+    at: "07:00"            # local time
+    task: reels            # tasks: reels (reel library), channel (YouTube snapshot)
+  - name: monthly_scan
+    every: month
+    at: "09:00"
+    workflow: market_scan
+    subject: "Scan the market for apps we could build"
+```
+
+- Each schedule runs once per period (day, week or month), at the first check
+  after its time. One missed while HIVE was off runs once when HIVE is back.
+- A schedule HIVE hasn't seen before waits for its next time instead of
+  running at once.
+- The kill switch holds every schedule until it's released.
+- Workflow runs are ordinary jobs, with their caps and approval cards.
+- A mistake in the file stops HIVE when it loads, instead of a schedule
+  silently never running.
+
+Statura's schedules: the reel library every Monday at 07:00, and a YouTube
+snapshot every night at 23:30, so channel growth is measured even on days
+nobody asks. Both skip themselves until their keys are set.
+
+`hive schedules` lists them, with the next and last runs. `hive schedules --run
+NAME` runs one now, and its regular run still happens. `GET /schedules` returns
+the same list.
+
 ### YouTube channel status
 
 `hive channel` (or asking about the channel) reports subscribers, views and
@@ -131,6 +175,7 @@ and full API contract.
 | `GET /adapter` | mounted business: workflows, triggers, metrics |
 | `POST /ask` | an owner request, routed: `{"text": "..."}` (optional `"workflow"`) → the answer, or the job it started |
 | `GET /channel` | the YouTube channel report (read-only, $0) |
+| `GET /schedules` | the adapter's schedules (next and last runs), and the queued jobs |
 | `POST /jobs` | open a job (`{"subject": "..."}` = owner request; or `{"type":"lead.new",...}`) |
 | `GET /jobs` · `GET /jobs/{id}` | list jobs / one job **with its produced artifacts** |
 | `GET /jobs/{id}/trace` | full replayable trace |

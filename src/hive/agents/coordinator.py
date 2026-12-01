@@ -152,6 +152,10 @@ class Coordinator(Agent):
         """Run one named workflow for an event. The request router calls this
         directly, so it reaches the workflow it picked even when two workflows
         share a trigger."""
+        return self.run_job(self.new_job(sop, event), sop)
+
+    def new_job(self, sop: SOP, event: Event) -> Job:
+        """A queued job for this workflow, saved and traced but not run."""
         job = Job(
             workflow=sop.name,
             adapter=self.adapter.name,
@@ -161,7 +165,7 @@ class Coordinator(Agent):
         self.store.save_job(job)
         self.trace.record(job.id, "job_opened", agent=self.name,
                           payload={"event": event.type, "workflow": sop.name})
-        return self.run_job(job, sop)
+        return job
 
     def run_job(self, job: Job, sop: SOP) -> Job:
         # Global daily brake (PRD §10): if the day's spend already hit the cap,

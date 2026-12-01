@@ -13,6 +13,7 @@ import yaml
 from pydantic import BaseModel, Field
 
 from hive.memory.procedural import SOP, load_sops
+from hive.schedules import Schedule, parse_schedules
 
 
 class BusinessAdapter(BaseModel):
@@ -23,6 +24,7 @@ class BusinessAdapter(BaseModel):
     tools: dict[str, Any] = Field(default_factory=dict)      # tools.yaml
     policies: dict[str, Any] = Field(default_factory=dict)   # policies.yaml
     metrics: dict[str, Any] = Field(default_factory=dict)    # metrics.yaml
+    schedules: list[Schedule] = Field(default_factory=list)  # schedules.yaml (optional)
 
     model_config = {"arbitrary_types_allowed": True}
 
@@ -69,12 +71,15 @@ def load_adapter(adapter_dir: str | Path) -> BusinessAdapter:
     profile_path = root / "profile.md"
     if not profile_path.exists():
         raise FileNotFoundError(f"adapter is missing profile.md: {root}")
+    workflows = load_sops(root / "workflows") if (root / "workflows").is_dir() else {}
     return BusinessAdapter(
         name=root.name,
         root=root,
         profile=profile_path.read_text(encoding="utf-8"),
-        workflows=load_sops(root / "workflows") if (root / "workflows").is_dir() else {},
+        workflows=workflows,
         tools=_load_yaml(root / "tools.yaml"),
         policies=_check_policies(_load_yaml(root / "policies.yaml"), root),
         metrics=_load_yaml(root / "metrics.yaml"),
+        schedules=parse_schedules(_load_yaml(root / "schedules.yaml"), workflows,
+                                  f"{root.name}/schedules.yaml"),
     )

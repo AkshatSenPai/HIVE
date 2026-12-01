@@ -120,7 +120,7 @@ HuggingFace. What's left:
 - [ ] 👤 Facebook Login setup for Business Discovery, which isn't offered with the waitlist's Instagram Login: link @statura to a Facebook Page and get a User token with `instagram_basic`, `instagram_manage_insights` and `pages_read_engagement`. Then set `HIVE_INSTAGRAM_DISCOVERY_TOKEN`.
 - [ ] 👤 Pick 10–20 business or creator accounts for `creators:` in `reels.yaml`, check them with `--scout-only` ($0), then do the first real run.
 - [ ] 🟢 First real run against the live API: confirm which fields Business Discovery returns for reels (`thumbnail_url`, `media_product_type`), and how often the video link is missing.
-- [ ] 🟢 Run it weekly on its own once Phase 2 adds schedules; for now it's `hive reels` on demand.
+- [x] 🟢 Runs on its own every Monday at 07:00 in `hive serve` (Statura's `schedules.yaml`, 2026-12-01). `hive reels` still runs it on demand.
 
 ### Phase 2, started early (owner's call, 2026-12-01)
 The owner wants HIVE to run the whole business, not only Statura's post packs, so Phase 2 is built as free time allows instead of waiting for January. Build it in this order.
@@ -132,7 +132,12 @@ The owner wants HIVE to run the whole business, not only Statura's post packs, s
   - **Live check on the plan, 2026-12-01:** 16 of 16 messages routed right over two runs (gym notes, outreach, a price question, status, channel, an unclear one), at $0.0002–0.0004 a Haiku call.
 - [x] 🟢 **YouTube channel status (2026-12-01).** `actions/youtube.py`, `hive channel`, `GET /channel`. Read-only API key in a header. It reports subscribers, views, videos, the latest 10 uploads, the median and the best one, and growth against a snapshot about a week old. $0, 3 quota units a check.
 - [ ] 👤 A YouTube Data API key and the channel's @handle in `.env` (README, "YouTube channel status").
-- [ ] 🟢 **Schedules and a job queue:** jobs on a timer (weekly reel library, daily brief), so a slow job doesn't block its producer. This covers the async worker item below.
+- [x] 🟢 **Schedules and a job queue (2026-12-01).** `src/hive/schedules.py`, `src/hive/worker.py`, `adapters/statura/schedules.yaml`, `hive schedules [--run NAME]`, `hive queue [--run]`, `GET /schedules`.
+  - **The queue:** in `hive serve`, every producer (dashboard, `/ask`, webhook, inbox, schedules) saves a queued job and returns at once. One worker runs them one at a time, oldest first. Queued jobs survive restarts and wait while the kill switch is on. A crashing job is marked failed and the queue moves on. The CLI still runs jobs inline.
+  - **Schedules:** `every: day | weekdays | monday…sunday | month` at a local time. Each runs a workflow with a fixed request or a built-in task (`reels`, `channel`). One run per period, with a catch-up after downtime. A new schedule waits for its next time. Everything is checked when the adapter loads.
+  - **Statura:** the reel library on Mondays at 07:00, and a YouTube snapshot nightly at 23:30. Both skip themselves until their keys are set.
+  - **Checked with `hive serve` on the stub:** `POST /ask` returned a queued post pack in 0.05s, and the worker ran it to its approval card.
+  - **Not done:** a job running when HIVE stops stays in its running state, because another process might be running it. It needs a manual cancel.
 - [ ] 🟢 **Daily brief on Telegram:** yesterday's jobs, spend and what's waiting, plus channel numbers, every morning, with an optional British Kokoro voice note.
 - [ ] 🟢 **Ask HIVE from Telegram:** route the owner's Telegram messages through the router, so questions and gym notes work from the phone.
 - [ ] 🟢 **Per-step tool grants,** so creator outreach's find step can search without post packs paying for search.
@@ -149,7 +154,7 @@ The owner wants HIVE to run the whole business, not only Statura's post packs, s
   - Approved work is filed to `outputs/<workflow>/`.
   - Market scans now read past scans.
 - [x] 🟢 **Daily cap is a hard ceiling per job (2026-11-17).** A job can spend only what's left of the day's budget.
-- [ ] 🟢 **Async job queue / worker split** — jobs currently run inline on the producing thread; a slow live-model job blocks its producer. Matters once on real models.
+- [x] 🟢 **Async job queue / worker split:** done 2026-12-01, under Phase 2 above.
 - [ ] 🟢 **Coordinator real planning** — today it maps the SOP 1:1; genuine decomposition is the PRD's "make-or-break," but can only be *evaluated* with real models (pair with the live run).
 - [x] 🟢 **Telegram approval cards (2026-11-28, build plan item 7).**
   - New cards are pushed with Approve and Reject buttons, and taps are polled, so no public server is needed.

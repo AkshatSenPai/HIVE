@@ -179,6 +179,14 @@ def create_app(runtime: Runtime | None = None, web_dir: Path | None = None) -> F
         with lock:  # it saves the day's snapshot
             return {"text": Router(rt).channel_status()}
 
+    @app.get("/schedules")
+    def schedules() -> dict[str, Any]:
+        """The adapter's schedules: when each runs next, and how its last run went."""
+        from hive.schedules import Scheduler
+
+        return {"schedules": Scheduler(rt).status(), "queue_on": rt.queue_jobs,
+                "queued": [j.id for j in rt.queued_jobs()]}
+
     @app.get("/jobs")
     def list_jobs(state: str | None = None) -> dict[str, Any]:
         jobs = sorted(rt.store.list_jobs(state), key=lambda j: j.created_at, reverse=True)

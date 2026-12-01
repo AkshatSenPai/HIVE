@@ -54,6 +54,12 @@ class Runtime:
         # RLock so callers that already hold it (e.g. the API around a
         # multi-step mutation) can call trigger() without deadlocking.
         self.lock = threading.RLock()
+        # The job queue. Off by default, so the CLI and tests run jobs inline.
+        # `hive serve` turns it on with its background worker (hive.worker):
+        # producers then save a queued job and return at once, and the worker
+        # runs queued jobs one at a time.
+        self.queue_jobs = False
+        self.work_ready = threading.Event()
 
     def _make_model(self) -> ModelClient:
         backend = self.config.model_backend
@@ -71,7 +77,11 @@ class Runtime:
         return StubModelClient()
 
     def _on_event(self, event: Event) -> None:
-        self._last_job = self.coordinator.handle_event(event)
+        if self.queue_jobs:
+            sop = self.adapter.workflow_for_trigger(event.type)
+            self._last_job = self.enqueue(sop.name, event) if sop else None
+        else:
+            self._last_job = self.coordinator.handle_event(event)
 
     def trigger(self, event: Event) -> Job | None:
         """Publish an event and return the job it opened (if any).
@@ -81,13 +91,70 @@ class Runtime:
             self.bus.publish(event)
             return self._last_job
 
-    def start_workflow(self, name: str, event: Event) -> Job:
-        """Run the named workflow for an event (the request router's path)."""
+    def _sop(self, name: str):
         sop = self.adapter.workflows.get(name)
         if sop is None:
             raise KeyError(f"adapter '{self.adapter.name}' has no workflow '{name}'")
+        return sop
+
+    def start_workflow(self, name: str, event: Event) -> Job:
+        """Run the named workflow for an event (the request router's and the
+        schedules' path). With the queue on, the job is queued instead."""
+        sop = self._sop(name)
+        if self.queue_jobs:
+            return self.enqueue(name, event)
         with self.lock:
             return self.coordinator.open_job(sop, event)
+
+    # -- the job queue ------------------------------------------------------------
+
+    def enqueue(self, name: str, event: Event) -> Job:
+        """Save a queued job for the worker and return it straight away."""
+        sop = self._sop(name)
+        with self.lock:
+            job = self.coordinator.new_job(sop, event)
+            self.trace.record(job.id, "queued", agent="queue", payload={"workflow": name})
+        self.work_ready.set()
+        return job
+
+    def queued_jobs(self) -> list[Job]:
+        """This adapter's queued jobs, oldest first. Jobs queued under another
+        adapter (the data folder is shared) wait for that adapter."""
+        from hive.jobs.models import JobState
+
+        jobs = [j for j in self.store.list_jobs(JobState.QUEUED.value) if j.adapter == self.adapter.name]
+        return sorted(jobs, key=lambda j: j.created_at)
+
+    def run_queued(self, limit: int | None = None) -> list[Job]:
+        """Run queued jobs one at a time, oldest first. Stops while the kill
+        switch is on; the jobs stay queued for later."""
+        from hive.jobs.models import JobState
+
+        ran: list[Job] = []
+        while limit is None or len(ran) < limit:
+            if self.kill_switch.engaged:
+                break
+            with self.lock:
+                pending = self.queued_jobs()
+                if not pending:
+                    break
+                job = pending[0]
+                sop = self.adapter.workflows.get(job.workflow)
+                if sop is None:
+                    job.state, job.error = JobState.FAILED, f"workflow '{job.workflow}' isn't in this adapter"
+                    self.store.save_job(job)
+                    ran.append(job)
+                    continue
+                try:
+                    ran.append(self.coordinator.run_job(job, sop))
+                except Exception as exc:  # a crash must not kill the worker or loop on this job
+                    job.state = JobState.FAILED
+                    job.error = f"stopped: {type(exc).__name__}: {exc}"[:500]
+                    self.store.save_job(job)
+                    self.trace.record(job.id, "job_crashed", agent="queue",
+                                      payload={"error": job.error})
+                    ran.append(job)
+        return ran
 
     def ask(self, message: str, source: str = "owner:cli", workflow: str | None = None):
         """An owner request, routed: an answer, or a job (hive.router)."""

@@ -1,0 +1,19 @@
+# Work HIVE starts on a timer while `hive serve` runs (local time). See the
+# README, "Schedules". A run missed while HIVE was off happens once when it's
+# back; `hive schedules` lists them, `hive schedules --run NAME` runs one now.
+schedules:
+  # Refresh the reel library every Monday morning: about $0.0012 a new reel,
+  # capped at $0.25 a run and by the day's cap. It skips itself until the
+  # Business Discovery token and the creators in reels.yaml are set.
+  - name: reel_library
+    every: monday
+    at: "07:00"
+    task: reels
+
+  # Save a YouTube snapshot every night, so "how's the channel going?" shows a
+  # week's growth even on days nobody asks. Read-only and $0. It skips itself
+  # until HIVE_YOUTUBE_API_KEY and HIVE_YOUTUBE_CHANNEL are set.
+  - name: channel_snapshot
+    every: day
+    at: "23:30"
+    task: channel

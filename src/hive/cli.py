@@ -5,6 +5,8 @@
   hive ask "<request>" [-w WF]   ask anything: rules answer for $0, else Haiku answers or
                                  picks the workflow, else a full job (-w names the workflow)
   hive channel                   the YouTube channel's numbers (read-only, $0)
+  hive schedules [--run NAME]    the adapter's schedules (schedules.yaml), or run one now
+  hive queue [--run]             jobs queued for the background worker, or run them now
   hive demo                      run the pilot workflow end-to-end (offline stub model)
   hive status                    list jobs and their states
   hive approvals                 show pending approval cards
@@ -83,6 +85,40 @@ def cmd_ask(args: argparse.Namespace) -> int:
     print(routed.text)
     print(f"\n[{_routed_how(routed)}]")
     return 1 if routed.route == "unclear" else 0
+
+
+def cmd_schedules(args: argparse.Namespace) -> int:
+    """List the adapter's schedules, or run one now."""
+    from hive.schedules import Scheduler, describe
+
+    scheduler = Scheduler(_runtime(args))
+    if args.run:
+        try:
+            print(scheduler.run_now(args.run))
+        except KeyError:
+            names = ", ".join(s.name for s in scheduler.schedules) or "none"
+            print(f"No schedule called '{args.run}' (schedules: {names}).")
+            return 1
+        return 0
+    print(describe(scheduler.status()))
+    return 0
+
+
+def cmd_queue(args: argparse.Namespace) -> int:
+    """List queued jobs, or run them now (when `hive serve` isn't running)."""
+    rt = _runtime(args)
+    if args.run:
+        ran = rt.run_queued()
+        for job in ran:
+            print(f"{job.id}  {job.workflow}  -> {job.state.value}  ${job.spend_usd:.4f}")
+        print(f"ran {len(ran)} queued job(s)" + ("; the kill switch is on" if rt.kill_switch.engaged else ""))
+        return 0
+    queued = rt.queued_jobs()
+    for job in queued:
+        print(f"{job.id}  {job.workflow}  queued {job.created_at:%Y-%m-%d %H:%M}  "
+              f"{str(job.context.get('subject', ''))[:60]}")
+    print(f"{len(queued)} queued job(s)" + (" (run them: hive queue --run)" if queued else ""))
+    return 0
 
 
 def cmd_channel(args: argparse.Namespace) -> int:
@@ -250,6 +286,11 @@ def cmd_serve(args: argparse.Namespace) -> int:
     rt = _runtime(args)  # one long-lived runtime backs every request
     base = f"http://{args.host}:{args.port}"
     has_ui = (rt.config.web_dir / "index.html").exists()
+    from hive.worker import Worker
+
+    worker = Worker(rt)
+    worker.start()  # queue jobs from here on; the worker runs them one at a time
+    threading.Thread(target=worker.watch, name="hive-worker", daemon=True).start()
     source = FileInboxSource(rt)
     threading.Thread(  # inbox watcher rides along with the server
         target=source.watch, name="hive-inbox-watcher", daemon=True
@@ -275,6 +316,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
     print(f"HIVE on {base}  (adapter: {rt.adapter.name})")
     print(f"  UI:   {base}/" + ("" if has_ui else "   (no web/index.html yet — drop your export there)"))
     print(f"  API docs: {base}/docs")
+    print("  queue:    jobs are queued and run one at a time in the background")
+    rows = worker.scheduler.status()
+    print("  schedules: " + ("; ".join(f"{r['name']} next {r['next_run'].replace('T', ' ')}" for r in rows)
+                             if rows else "none (add a schedules.yaml to the adapter)"))
     print(f"  inbox:    {source.inbox}  (drop .json/.txt/.md files to open jobs)")
     print(f"  webhook:  POST {base}/events  "
           + ("(enabled)" if rt.config.webhook_token else "(disabled — set HIVE_WEBHOOK_TOKEN)"))
@@ -401,6 +446,14 @@ def main(argv: list[str] | None = None) -> int:
     p_ask.set_defaults(func=cmd_ask)
 
     sub.add_parser("channel").set_defaults(func=cmd_channel)
+
+    p_schedules = sub.add_parser("schedules")
+    p_schedules.add_argument("--run", metavar="NAME", default=None, help="run this schedule now")
+    p_schedules.set_defaults(func=cmd_schedules)
+
+    p_queue = sub.add_parser("queue")
+    p_queue.add_argument("--run", action="store_true", help="run the queued jobs now")
+    p_queue.set_defaults(func=cmd_queue)
 
     sub.add_parser("demo").set_defaults(func=cmd_demo)
     sub.add_parser("status").set_defaults(func=cmd_status)
