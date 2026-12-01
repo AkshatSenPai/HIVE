@@ -33,6 +33,7 @@ Event ──▶ EventBus ──▶ Coordinator ──▶ Job (FSM, SQLite)
 | PRD concept | Code | Status |
 |---|---|---|
 | Event bus (§4) | `events/bus.py` + `events/sources.py` | in-process pub/sub. Producers: manual (CLI/UI), **file inbox** (`<data_dir>/inbox/`, archive/quarantine, `hive watch` or auto with `hive serve`), **webhook** (`POST /events`, token-gated, off by default). Email bridge + schedule still pending |
+| Request router (build plan Phase 2, 2026-12-01) | `router.py` (+ `actions/youtube.py`) | `hive ask` / `POST /ask`. Three tiers, cheapest first: rules with no model (brief, YouTube channel report, the only workflow), one Haiku call (answer from the profile, pick any workflow by name, or ask one question), then the full job via `Runtime.start_workflow` (reaches a workflow even when two share a trigger). Never sends or publishes; the Haiku call is a `router` job, so it's traced, capped ($0.02) and counted in the day's spend. The voice widget's own intent routing in `web/hive-voice.js` could call `/ask` later |
 | Coordinator (§4) | `agents/coordinator.py` | plan derived 1:1 from SOP + planner sanity-check; free planning waits for eval maturity. Reviews every specialist output vs `done_when` with bounded rework → escalate (see simplification 4) |
 | Job queue/FSM (§4) | `jobs/` | explicit states, illegal transitions raise, SQLite persistence |
 | Specialists (§5) | `agents/research.py`, `agents/maker.py` | stub-model ready; roster registered in the Coordinator |

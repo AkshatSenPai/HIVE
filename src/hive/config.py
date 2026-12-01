@@ -47,6 +47,11 @@ class HiveConfig(BaseModel):
     # so it has its own Facebook User token. Unset => `hive reels` stays off.
     instagram_discovery_token: str | None = None
     instagram_discovery_user_id: str | None = None  # unset => instagram_user_id
+    # YouTube channel status (read-only Data API key; no OAuth, so HIVE can't
+    # change the channel). The channel is a handle (@name) or an id (UC...).
+    # Unset => "how's the channel going?" says what to set up.
+    youtube_api_key: str | None = None
+    youtube_channel: str | None = None
     # Email send path: "outbox" writes .eml files to <data_dir>/outbox ($0, no
     # creds — you send them yourself); "smtp" sends for real via any provider.
     email_backend: str = "outbox"
@@ -137,6 +142,10 @@ class HiveConfig(BaseModel):
             kwargs["instagram_discovery_token"] = igdt
         if igdu := os.environ.get("HIVE_INSTAGRAM_DISCOVERY_USER_ID"):
             kwargs["instagram_discovery_user_id"] = igdu
+        if ytk := os.environ.get("HIVE_YOUTUBE_API_KEY"):
+            kwargs["youtube_api_key"] = ytk
+        if ytc := os.environ.get("HIVE_YOUTUBE_CHANNEL"):
+            kwargs["youtube_channel"] = ytc
         if eb := os.environ.get("HIVE_EMAIL_BACKEND"):
             kwargs["email_backend"] = eb.lower()
         if ef := os.environ.get("HIVE_EMAIL_FROM"):

@@ -10,6 +10,8 @@ key; AnthropicModelClient is the real path (pip install hive[llm]).
 
 from __future__ import annotations
 
+import json
+import re
 from typing import Protocol
 
 from pydantic import BaseModel, Field
@@ -51,6 +53,7 @@ REVIEW_PROMPT_PREFIX = "Review a specialist's output against its acceptance crit
 # The reel library's Breaker prompts start with this prefix; the stub answers
 # them with well-formed tags so `hive reels` runs end to end offline.
 REEL_PROMPT_PREFIX = "Break down one Instagram reel."
+ROUTER_PROMPT_PREFIX = "Route one message from the owner."
 _STUB_REEL_TAGS = (
     '{"hook_spoken": "", "hook_on_screen": "[stub] day 30 of the arc", '
     '"hook_type": "challenge_or_day_n", "format": "day_n_series", "length_seconds": null, '
@@ -170,6 +173,12 @@ class StubModelClient:
             text = "VERDICT: pass — [stub review] output conforms to the criterion."
         elif prompt.startswith(REEL_PROMPT_PREFIX):
             text = _STUB_REEL_TAGS
+        elif prompt.startswith(ROUTER_PROMPT_PREFIX):
+            # Offline, a routed request goes to the first workflow listed, so
+            # `hive ask` still starts a job on the stub.
+            found = re.search(r"^- workflow (\S+):", prompt, re.MULTILINE)
+            text = json.dumps({"route": "workflow", "workflow": found.group(1)} if found
+                              else {"route": "unclear", "question": "[stub] What do you need?"})
         else:
             text = f"[stub:{tier}{via}] response to: {prompt[:120]}"
         input_tokens = max(1, len(system) // 4 + len(prompt) // 4) + _TOKENS_PER_IMAGE * len(images or [])

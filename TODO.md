@@ -122,6 +122,26 @@ HuggingFace. What's left:
 - [ ] 🟢 First real run against the live API: confirm which fields Business Discovery returns for reels (`thumbnail_url`, `media_product_type`), and how often the video link is missing.
 - [ ] 🟢 Run it weekly on its own once Phase 2 adds schedules; for now it's `hive reels` on demand.
 
+### Phase 2, started early (owner's call, 2026-12-01)
+The owner wants HIVE to run the whole business, not only Statura's post packs, so Phase 2 is built as free time allows instead of waiting for January. Build it in this order.
+- [x] 🟢 **Request router (2026-12-01).** `src/hive/router.py`; `hive ask` and `POST /ask`.
+  - **Tier 1, rules ($0):** questions about HIVE get the brief, and questions about the channel get the YouTube report. With one workflow, a statement goes straight to it.
+  - **Tier 2, one Haiku call:** answers from the business profile, picks the workflow (any trigger), or asks one short question.
+  - **Tier 3:** the full job.
+  - The router never sends or publishes. Its Haiku call is a small `router` job (traced, capped at $0.02, counted in the day's spend). The kill switch and a spent day stop it, and `-w <workflow>` skips it.
+  - **Live check on the plan, 2026-12-01:** 16 of 16 messages routed right over two runs (gym notes, outreach, a price question, status, channel, an unclear one), at $0.0002–0.0004 a Haiku call.
+- [x] 🟢 **YouTube channel status (2026-12-01).** `actions/youtube.py`, `hive channel`, `GET /channel`. Read-only API key in a header. It reports subscribers, views, videos, the latest 10 uploads, the median and the best one, and growth against a snapshot about a week old. $0, 3 quota units a check.
+- [ ] 👤 A YouTube Data API key and the channel's @handle in `.env` (README, "YouTube channel status").
+- [ ] 🟢 **Schedules and a job queue:** jobs on a timer (weekly reel library, daily brief), so a slow job doesn't block its producer. This covers the async worker item below.
+- [ ] 🟢 **Daily brief on Telegram:** yesterday's jobs, spend and what's waiting, plus channel numbers, every morning, with an optional British Kokoro voice note.
+- [ ] 🟢 **Ask HIVE from Telegram:** route the owner's Telegram messages through the router, so questions and gym notes work from the phone.
+- [ ] 🟢 **Per-step tool grants,** so creator outreach's find step can search without post packs paying for search.
+- [ ] 🟢 **Support agent:** draft replies to app users' questions for the owner to send.
+- [ ] 🟢 **Analyst connectors:** RevenueCat, Metricool and Meta Ads numbers for the brief.
+- [ ] 🟢 **Dashboard metric cards:** the API side only. The owner designs the UI.
+- [ ] 🟢 **Monthly new-SOPs check,** and real coordinator planning (below).
+- [ ] 🧊 **A faceless YouTube channel as its own adapter.** The BitsLogicReelAutomation repo (reviewed 2026-12-01) can't render videos without its author's private engine, and it has no license. HIVE has most of the parts already (research, Kokoro voice, approvals, caps); rendering is the new part.
+
 ### Free, buildable now (P1 remainder / polish)
 - [x] 🟢 **`vault_read` made real (2026-11-17).**
   - HIVE lays out `raw/`, `wiki/`, `outputs/` and a `CLAUDE.md` map in its own folder inside the owner's Obsidian vault (`HIVE_VAULT_DIR=…\ZenithVault\HIVE`).

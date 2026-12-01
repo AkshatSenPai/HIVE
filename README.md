@@ -35,7 +35,49 @@ hive -a adapters/venture-studio approve <card_id>   # = "build this one"
 # Statura, the real business (Phase 1 pilot): gym notes -> reel script, caption, hashtags
 hive -a adapters/statura ask "Push day. Bench 70kg x 5 x 3, a PR. Day 34 of the arc."
 hive -a adapters/statura approve <card_id>   # filed to the vault's outputs/post_pack; you film and post
+
+# questions get answered, not turned into jobs (see "Asking HIVE" below)
+hive -a adapters/statura ask "How's the channel going?"
 ```
+
+### Asking HIVE (the request router)
+
+`hive ask` (and `POST /ask`) takes anything you'd say to HIVE and uses the
+cheapest path that can handle it:
+
+1. **Rules, no model, $0.** A question about HIVE ("status", "what's
+   pending?") gets the brief. A question about the YouTube channel ("how's the
+   channel going?", "how many subs this week?") gets the channel report. If the
+   business has only one workflow, a plain statement goes straight to it.
+2. **One Haiku call, about $0.0003.** It answers a simple question from the
+   business profile ("is the founding price ₹1,499?"), picks the workflow (gym
+   notes → `post_pack`, "find 10 creators" → `creator_outreach`), or asks you
+   one short question when it can't tell.
+3. **A full job.** The workflow runs as before and stops at its approval card.
+
+The router never sends or publishes anything. Its Haiku call is filed as a
+small `router` job, so it's traced and counts toward the daily cap. To skip
+routing, name the workflow: `hive ask -w post_pack "<notes>"`.
+
+### YouTube channel status
+
+`hive channel` (or asking about the channel) reports subscribers, views and
+videos, the latest 10 uploads with their views, the median and the best one,
+and growth since a check about a week earlier (HIVE keeps one snapshot a day).
+It's read-only: a plain API key, no sign-in, so HIVE can't upload, comment or
+change anything. No model runs, so it's $0. A check uses 3 of the free 10,000
+daily quota units.
+
+1. In [Google Cloud Console](https://console.cloud.google.com), create a
+   project, enable **YouTube Data API v3**, and create an **API key**
+   (Credentials → Create credentials → API key). Restrict it to YouTube Data
+   API v3.
+2. Add to `.env`:
+   ```
+   HIVE_YOUTUBE_API_KEY=<key>
+   HIVE_YOUTUBE_CHANNEL=@yourhandle    # or the channel id, UC...
+   ```
+3. `hive channel`. HIVE sends the key in a header, never in a URL.
 
 ### Voice (local, optional — owner channel)
 
@@ -87,6 +129,8 @@ and full API contract.
 |---|---|
 | `GET /health` | liveness + kill-switch state |
 | `GET /adapter` | mounted business: workflows, triggers, metrics |
+| `POST /ask` | an owner request, routed: `{"text": "..."}` (optional `"workflow"`) → the answer, or the job it started |
+| `GET /channel` | the YouTube channel report (read-only, $0) |
 | `POST /jobs` | open a job (`{"subject": "..."}` = owner request; or `{"type":"lead.new",...}`) |
 | `GET /jobs` · `GET /jobs/{id}` | list jobs / one job **with its produced artifacts** |
 | `GET /jobs/{id}/trace` | full replayable trace |
@@ -300,6 +344,8 @@ tests/                  # FSM, budgets, gates, fencing, adapter, pipeline, API
 | `ANTHROPIC_API_KEY` | only needed when backend is `anthropic` (removed from the `claude` CLI's environment under `claude_code`) | — |
 | `HIVE_CLAUDE_BIN` | the Claude Code CLI, for `claude_code`      | `claude` (on PATH) |
 | `HIVE_CLAUDE_TIMEOUT` | seconds per `claude_code` call        | `600` |
+| `HIVE_YOUTUBE_API_KEY` | YouTube Data API key for channel status (read-only) | — |
+| `HIVE_YOUTUBE_CHANNEL` | the channel to report on: `@handle` or `UC...` id | — |
 
 **Free real AI:** with [Ollama](https://ollama.com) installed,
 `HIVE_MODEL_BACKEND=ollama hive -a adapters/venture-studio ask "..."` runs the

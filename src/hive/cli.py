@@ -2,7 +2,9 @@
 
   hive [--adapter DIR] <command>
 
-  hive ask "<request>"           owner-initiated job (e.g. a market scan)
+  hive ask "<request>" [-w WF]   ask anything: rules answer for $0, else Haiku answers or
+                                 picks the workflow, else a full job (-w names the workflow)
+  hive channel                   the YouTube channel's numbers (read-only, $0)
   hive demo                      run the pilot workflow end-to-end (offline stub model)
   hive status                    list jobs and their states
   hive approvals                 show pending approval cards
@@ -62,18 +64,32 @@ def _print_job_result(rt: Runtime, job) -> None:
             print(f"\nnext: hive approve {card.id}")
 
 
+def _routed_how(routed) -> str:
+    if routed.tier == "rules":
+        return "answered by rules, $0"
+    if routed.tier == "owner":
+        return "workflow named by you"
+    return f"routed by Haiku, ${routed.usd:.4f}"
+
+
 def cmd_ask(args: argparse.Namespace) -> int:
+    """Routed: rules first ($0), then one Haiku call, then a full job."""
     rt = _runtime(args)
-    event = Event(
-        type="owner.request",
-        source="owner",
-        metadata={"subject": args.request, "source": "owner:cli"},
-    )
-    job = rt.trigger(event)
-    if job is None:
-        print(f"adapter '{rt.adapter.name}' has no workflow with trigger 'owner.request'")
-        return 1
-    _print_job_result(rt, job)
+    routed = rt.ask(args.request, source="owner:cli", workflow=args.workflow)
+    if routed.job is not None:
+        print(f"[{_routed_how(routed)}] -> {routed.workflow}")
+        _print_job_result(rt, routed.job)
+        return 0
+    print(routed.text)
+    print(f"\n[{_routed_how(routed)}]")
+    return 1 if routed.route == "unclear" else 0
+
+
+def cmd_channel(args: argparse.Namespace) -> int:
+    """The YouTube channel report: read-only, no model, $0."""
+    from hive.router import Router
+
+    print(Router(_runtime(args)).channel_status())
     return 0
 
 
@@ -380,7 +396,11 @@ def main(argv: list[str] | None = None) -> int:
 
     p_ask = sub.add_parser("ask")
     p_ask.add_argument("request")
+    p_ask.add_argument("--workflow", "-w", default=None,
+                       help="skip routing and start this workflow")
     p_ask.set_defaults(func=cmd_ask)
+
+    sub.add_parser("channel").set_defaults(func=cmd_channel)
 
     sub.add_parser("demo").set_defaults(func=cmd_demo)
     sub.add_parser("status").set_defaults(func=cmd_status)

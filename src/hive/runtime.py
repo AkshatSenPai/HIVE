@@ -80,3 +80,18 @@ class Runtime:
             self._last_job = None
             self.bus.publish(event)
             return self._last_job
+
+    def start_workflow(self, name: str, event: Event) -> Job:
+        """Run the named workflow for an event (the request router's path)."""
+        sop = self.adapter.workflows.get(name)
+        if sop is None:
+            raise KeyError(f"adapter '{self.adapter.name}' has no workflow '{name}'")
+        with self.lock:
+            return self.coordinator.open_job(sop, event)
+
+    def ask(self, message: str, source: str = "owner:cli", workflow: str | None = None):
+        """An owner request, routed: an answer, or a job (hive.router)."""
+        from hive.router import Router
+
+        with self.lock:
+            return Router(self).ask(message, source=source, workflow=workflow)

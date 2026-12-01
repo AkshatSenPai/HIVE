@@ -41,6 +41,12 @@ class TriggerRequest(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class AskRequest(BaseModel):
+    text: str = Field(description="what the owner said or typed")
+    workflow: str | None = Field(default=None, description="skip routing and start this workflow")
+    source: str = "owner:api"
+
+
 class DecisionRequest(BaseModel):
     decision: Literal["approve", "edit", "reject"]
     note: str = ""
@@ -151,6 +157,27 @@ def create_app(runtime: Runtime | None = None, web_dir: Path | None = None) -> F
             raise HTTPException(422, f"no workflow in adapter '{rt.adapter.name}' handles trigger '{req.type}'")
         pending = [c for c in rt.store.list_cards(ApprovalStatus.PENDING.value) if c.job_id == job.id]
         return {"job": job, "pending_cards": pending}
+
+    @app.post("/ask")
+    def ask(req: AskRequest) -> dict[str, Any]:
+        """An owner request, routed: rules ($0), then one Haiku call, then a
+        full job. Returns the answer text, or the job it started."""
+        with lock:
+            routed = rt.ask(req.text, source=req.source, workflow=req.workflow)
+        pending = ([c for c in rt.store.list_cards(ApprovalStatus.PENDING.value)
+                    if c.job_id == routed.job.id] if routed.job else [])
+        return {"route": routed.route, "tier": routed.tier, "text": routed.text,
+                "workflow": routed.workflow, "routing_usd": routed.usd,
+                "router_job": routed.router_job or None, "job": routed.job,
+                "pending_cards": pending}
+
+    @app.get("/channel")
+    def channel() -> dict[str, str]:
+        """The YouTube channel report (read-only, $0)."""
+        from hive.router import Router
+
+        with lock:  # it saves the day's snapshot
+            return {"text": Router(rt).channel_status()}
 
     @app.get("/jobs")
     def list_jobs(state: str | None = None) -> dict[str, Any]:

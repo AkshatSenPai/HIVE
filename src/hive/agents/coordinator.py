@@ -146,6 +146,12 @@ class Coordinator(Agent):
         sop = self.adapter.workflow_for_trigger(event.type)
         if sop is None:
             return None  # not our workflow; other listeners may care
+        return self.open_job(sop, event)
+
+    def open_job(self, sop: SOP, event: Event) -> Job:
+        """Run one named workflow for an event. The request router calls this
+        directly, so it reaches the workflow it picked even when two workflows
+        share a trigger."""
         job = Job(
             workflow=sop.name,
             adapter=self.adapter.name,

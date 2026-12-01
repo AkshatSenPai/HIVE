@@ -2,7 +2,7 @@
 name: creator_outreach
 version: 1
 trigger: outreach.batch
-description: "PHASE 2 (after the Jan 12 launch): find 10 small fitness creators, draft a personal referral offer for each; the owner sends them."
+description: "Find 10 small fitness creators and draft a personal referral offer for each; the owner sends them."
 sla_hours: 48
 budget:
   max_steps: 20
