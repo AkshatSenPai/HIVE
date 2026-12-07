@@ -18,7 +18,7 @@
   hive trace <job_id>            dump a job's trace
   hive serve [--host --port]     run the HTTP API + UI + inbox watcher (+ Telegram cards, if set up)
   hive watch [--interval N]      watch <data_dir>/inbox for dropped files
-  hive telegram [--once]         approval cards on your phone: push new cards, take Approve/Reject taps
+  hive telegram [--once]         Telegram: push approval cards, take taps, answer your messages
   hive waitlist [--once]         reply to "Comment STATURA" with the waitlist link (after you approve the text once)
   hive reels [--scout-only]      refresh the reel library: top reels from reels.yaml's creators, tagged and filed
   hive eval [--workflow N] [--backend stub|ollama|claude_code|anthropic]
@@ -67,24 +67,16 @@ def _print_job_result(rt: Runtime, job) -> None:
             print(f"\nnext: hive approve {card.id}")
 
 
-def _routed_how(routed) -> str:
-    if routed.tier == "rules":
-        return "answered by rules, $0"
-    if routed.tier == "owner":
-        return "workflow named by you"
-    return f"routed by Haiku, ${routed.usd:.4f}"
-
-
 def cmd_ask(args: argparse.Namespace) -> int:
     """Routed: rules first ($0), then one Haiku call, then a full job."""
     rt = _runtime(args)
     routed = rt.ask(args.request, source="owner:cli", workflow=args.workflow)
     if routed.job is not None:
-        print(f"[{_routed_how(routed)}] -> {routed.workflow}")
+        print(f"[{routed.how()}] -> {routed.workflow}")
         _print_job_result(rt, routed.job)
         return 0
     print(routed.text)
-    print(f"\n[{_routed_how(routed)}]")
+    print(f"\n[{routed.how()}]")
     return 1 if routed.route == "unclear" else 0
 
 
@@ -348,7 +340,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     voice = f", voice note in {rt.config.brief_voice}" if rt.config.brief_voice else ""
     print(f"  morning:  brief daily at {rt.config.digest_time} -> {sinks}{voice}"
           + ("" if rt.config.telegram_bot_token else "   (telegram dormant — set HIVE_TELEGRAM_BOT_TOKEN + HIVE_TELEGRAM_CHAT_ID)"))
-    print("  phone:    " + (f"approval cards to Telegram, checked every {phone.poll_seconds:.0f}s"
+    print("  phone:    " + (f"approval cards and your messages on Telegram, checked every {phone.poll_seconds:.0f}s"
                              if phone else "off (set HIVE_TELEGRAM_BOT_TOKEN + HIVE_TELEGRAM_CHAT_ID)"))
     print("  waitlist: " + (f"'Comment {waitlist.config['keyword']}' replies, checked every "
                             f"{float(waitlist.config['poll_seconds']):.0f}s (sends only once the text is approved)"
@@ -438,11 +430,12 @@ def cmd_telegram(args: argparse.Namespace) -> int:
         return 1
     if args.once:
         result = phone.run_once()
-        print(f"pushed {len(result['pushed'])} card(s), handled {len(result['handled'])} tap(s)"
+        print(f"pushed {len(result['pushed'])} card(s), handled {len(result['handled'])} tap(s) and message(s)"
               + (f"; error: {result['error']}" if result["error"] else ""))
         return 1 if result["error"] else 0
-    print(f"Sending approval cards to Telegram chat {phone.chat_id}; "
-          f"checking for taps every {phone.poll_seconds:.0f}s. Ctrl+C to stop.")
+    print(f"Sending approval cards to Telegram chat {phone.chat_id}; checking for taps and "
+          f"your messages every {phone.poll_seconds:.0f}s. Jobs you start from the phone run "
+          "right away here (hive serve queues them instead). Ctrl+C to stop.")
     try:
         phone.watch()
     except KeyboardInterrupt:

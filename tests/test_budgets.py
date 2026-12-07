@@ -52,7 +52,7 @@ from tests.conftest import EXAMPLE_ADAPTER, REPO_ROOT
 @pytest.mark.parametrize("adapter, per_job", [
     ("example", 0.32),         # about Rs 30
     ("venture-studio", 0.75),  # about Rs 70: a live scan's research call alone is about $0.37
-    ("statura", 0.32),         # about Rs 30 per post pack
+    ("statura", 0.45),         # about Rs 42: creator outreach with one rework; post packs set $0.32
 ])
 def test_shipped_caps_match_build_plan(adapter, per_job):
     """$1/day (about Rs 94) in every shipped adapter; per-job cap sized to its work."""

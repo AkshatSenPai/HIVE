@@ -98,7 +98,7 @@ HuggingFace. What's left:
   - Three post-pack golden cases: `strong_session`, `anime_bait`, `thin_notes`. Each checks the structure, the Rs 30 cap, "Comment STATURA", that numbers come from the notes, that no anime names appear, and that no lifts are invented.
   - Market-scan evals now require a real web search and links, which fails a scan with invented demand signals.
 - [ ] 👤 The first real post pack from real gym notes, then the owner's golden examples of packs they'd actually post.
-- [ ] 🟢 Per-step tool grants, so creator outreach can search without post packs paying for search.
+- [x] 🟢 Per-step tool grants, so creator outreach can search without post packs paying for search (2026-12-04, under Phase 2 below).
 
 ### Comment-to-DM waitlist (build plan item 9): built 2026-11-28
 - [x] 🟢 `actions/waitlist.py`, `adapters/statura/waitlist.yaml`, `hive waitlist [--once]`, also in `hive serve`.
@@ -144,8 +144,39 @@ The owner wants HIVE to run the whole business, not only Statura's post packs, s
   - **Voice note:** `HIVE_BRIEF_VOICE=bf_emma` (or another Kokoro voice) adds a voice note after the text: Kokoro WAV, then OGG/Opus via soundfile, then Telegram `sendVoice`. A fresh pipeline per brief, so the model isn't kept in memory. If the voice note fails, the text has already gone.
   - **Live check, 2026-12-01:** `bf_emma` read a 50-word brief as 17.7s of OGG/Opus (76 KB), made in 24s on CPU, and Whisper transcribed it back word for word. `hive serve` on the stub served `/morning` and archived the brief to the vault.
   - **Not checked:** a real Telegram send, because the bot token isn't set yet (below). The message and the voice upload are tested against a fake Telegram.
-- [ ] 🟢 **Ask HIVE from Telegram:** route the owner's Telegram messages through the router, so questions and gym notes work from the phone.
-- [ ] 🟢 **Per-step tool grants,** so creator outreach's find step can search without post packs paying for search.
+- [x] 🟢 **Ask HIVE from Telegram (2026-12-01).** `governance/telegram_ask.py`; the approval loop now also reads messages (one `getUpdates` reader).
+  - The owner's text goes through the router, like `hive ask`, and the reply comes back in the chat with how it was routed and the cost. A gym note starts a post pack, and its card follows in the same chat.
+  - **Voice notes:** `getFile`, download, OGG to WAV, then local Whisper (`HIVE_VOICE_BACKEND=local`), then the router. The reply starts with what HIVE heard. Up to 5 minutes.
+  - **Commands:** `/morning`, `/status`, `/channel`, `/help`, and `/<workflow> <request>` to skip routing.
+  - **Only the owner:** a message must come from the configured chat id in a private chat. Anything else gets no reply. In `hive serve` jobs are queued; `hive telegram` alone runs them inline.
+  - **Live check, 2026-12-01 at 21:42 (fake Telegram, real models on the plan, jobs queued not run):** 5 of 5 handled right.
+    - A price question was answered from the profile by Haiku ($0.0006, 6s).
+    - A typed gym note was routed to post_pack and queued ($0.0004).
+    - "hows the youtube going" got the channel's setup steps from the rules ($0).
+    - A Kokoro voice note ("Leg day. Squats, 100 kilos, 5 sets of 5. Day 35.") was heard by Whisper `small` as "Leg day squats 100 kilos five sets of five day 35", then routed to post_pack ($0.0004, 15s in all).
+    - `/morning` returned the brief.
+    - Three router calls cost $0.0014 in all.
+    - An earlier run hit the plan's 5-hour limit. The reply said so and named `/NAME` as the way round.
+  - **Not checked:** the real Telegram bot (no token yet).
+- [x] 🟢 **Per-step tool grants (2026-12-04).** `tools.yaml` `steps: {workflow.step: {tools: [...]}}`, read by `BusinessAdapter.step_tools`; the coordinator gives each step its own grant, else its agent's. A step grant replaces the agent's, so it can add a tool or take one away. Checked at adapter load: the step exists, isn't a coordinator step, grants only `vault_read`/`web_search`, and keeps `vault_read` when it lists `reads:`.
+  - **Statura:** `creator_outreach.find` gets `[vault_read, web_search]`; every other step (post packs included) stays on `vault_read`. The outreach SOP now says how to search, wants a link for each creator, and drops its stale "not before launch" notes.
+  - **Live run on the plan, 2026-12-04:** the find step searched the web 14 times in one call for $0.333 (295k tokens, mostly search results). That crossed the job's $0.32 cap, so the job escalated before drafting. The grant works; the cost doesn't fit yet.
+  - [x] 👤 **Owner's call (2026-12-04): limit the find step to 6 searches** rather than raise the cap. New `max_searches` in a step grant (1 to 20, needs `web_search`): research is told the limit, the API enforces it as `max_uses`, and the trace records it. On the plan the job's $0.32 cap stays the hard stop.
+  - **Live re-run with the limit, 2026-12-04 (plan, scratch folder):**
+    - **Find:** exactly 6 searches for $0.16. The review passed it. It's an honest brief with 6 candidates (5.9K–43.6K followers), all from one Heepsy ranking of Indian bodybuilding accounts dated Sep 2026. It flags 2 with impossible engagement data and 1 likely repost page, and notes it opened no profiles.
+    - **Draft:** $0.06, review $0.04: revise, rework $0.07. The reviewer caught real problems: claims about content nobody had checked, "no contract" (the done_when only says no upfront commitment), and messages too long.
+    - **Cost:** the rework took the job to $0.363, past the $0.32 cap, so it escalated. A batch with no rework costs about $0.29; with one draft rework, about $0.40.
+    - **Finding creators by web search alone is thin.** Third-party lists are stale, and nothing checks the profiles. Business Discovery (the reel library's token) or creators the owner adds to `wiki/creators/` would make the list better.
+  - [x] 👤 **Owner's call (2026-12-04): raise creator outreach's cap to $0.45** so one draft rework fits. The policy's per-job `max_usd` is a ceiling that a workflow can only lower, so the Statura ceiling went to $0.45. `creator_outreach.md` sets $0.45 and `post_pack.md` keeps its own $0.32. A test checks that every Statura workflow sets its own cap, so a new one can't inherit $0.45 by accident. The $1/day global cap is unchanged.
+  - **Live re-run at $0.45, 2026-12-07 (plan, scratch folder):** escalated at $0.4595, a cent over, on the last review call.
+    - **Find:** 7 searches against the limit of 6 ($0.20). On the plan the limit is only stated in the prompt, and the model overshot by one.
+    - **Find review: revise.** None of the 10 leads (from Virev's US gym list) had a sourced handle. The rework ($0.06, no new searches) wrote an honest "0 of 10 qualify" brief, with 2 partial leads and 8 names only.
+    - **The reviewer passed that brief but wrote "hold the draft step and escalate to the owner".** Reviews can only answer pass or revise, so the draft step ran anyway on zero qualified creators: about $0.17 more for a draft, a revise and a rework.
+    - **So $0.45 covers one rework, but not this run's two.** The bigger waste was drafting for nobody.
+  - [x] 🟢 **Let a review stop the job (2026-12-07).** A third verdict, `VERDICT: escalate`, ends the job at that step: nothing after it runs, and there's no approval card. The job is ESCALATED with a `missing_info` escalation; the reviewer's next line goes into `job.error` (which the morning brief shows) and the escalation's question, with the full review as context. The review prompt keeps it narrow: only when the next steps would have nothing to work with and another attempt wouldn't help, and a thin but usable output is still a pass (so `thin_notes` post packs still reach a card). It works on a rework's review too.
+  - **Live run, 2026-12-07 (plan, scratch folder):** the find review escalated, and the job stopped at **$0.22** (find $0.19, review $0.03) instead of $0.46. It found 10 US natural-bodybuilding leads from third-party lists, but no real post for any of them, so no message could name one. The owner's question was: check the shortlist's profiles yourself and supply a confirmed handle and one real post for each creator to draft, or end with an unverified shortlist?
+    - **Still 7 searches against the limit of 6:** two runs out of two went one over. On the plan the limit is only stated in the prompt; the API's `max_uses` is a hard limit.
+    - **Next for outreach:** creators the owner adds to `wiki/creators/` (handle and one real post each), or Business Discovery, so the find step starts from checked profiles.
 - [ ] 🟢 **Support agent:** draft replies to app users' questions for the owner to send.
 - [ ] 🟢 **Analyst connectors:** RevenueCat, Metricool and Meta Ads numbers for the morning brief.
 - [ ] 🟢 **Dashboard metric cards:** the API side only. The owner designs the UI.

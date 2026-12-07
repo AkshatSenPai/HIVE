@@ -26,8 +26,8 @@ class ScriptedRouter(StubModelClient):
         super().__init__()
         self.reply = reply
 
-    def complete(self, tier, system, prompt, tools=None, images=None):
-        response = super().complete(tier, system, prompt, tools, images)
+    def complete(self, tier, system, prompt, tools=None, images=None, max_searches=None):
+        response = super().complete(tier, system, prompt, tools, images, max_searches)
         if prompt.startswith(ROUTER_PROMPT_PREFIX):
             if isinstance(self.reply, Exception):
                 raise self.reply
@@ -153,7 +153,7 @@ def test_a_model_failure_fails_the_router_job_and_starts_nothing(tmp_path):
     rt = runtime(tmp_path, model=ScriptedRouter(ModelUnavailable("You've hit your 5-hour limit")))
     routed = rt.ask(NOTES)
     assert routed.route == "unclear" and routed.job is None
-    assert "5-hour limit" in routed.text and "--workflow" in routed.text
+    assert "5-hour limit" in routed.text and "/NAME on Telegram" in routed.text
     job = rt.store.get_job(routed.router_job)
     assert job.state is JobState.FAILED and "5-hour limit" in job.error
 

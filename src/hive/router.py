@@ -39,6 +39,7 @@ ROUTER_JOB = "router"  # the workflow name its Haiku calls are filed under
 MAX_USD = 0.02         # per routed request; a Haiku call is about $0.001
 MAX_MESSAGE_CHARS = 4000
 MAX_ANSWER_CHARS = 1500
+NAME_IT = "hive ask -w NAME, or /NAME on Telegram"  # how the owner skips routing
 
 # A question: ends with "?", or opens like one. Openers that also start
 # statements ("did", "is", "can") are left out on purpose: gym notes can
@@ -62,6 +63,14 @@ class Routed:
     job: Job | None = None   # the workflow's job, when one ran
     router_job: str = ""     # the job that holds the Haiku call, if any
     usd: float = 0.0         # what routing itself cost
+
+    def how(self) -> str:
+        """How it was routed and what routing cost, for the owner."""
+        if self.tier == "rules":
+            return "answered by rules, $0"
+        if self.tier == "owner":
+            return "workflow named by you"
+        return f"routed by Haiku, ${self.usd:.4f}"
 
 
 class RouterAgent(Agent):
@@ -199,7 +208,7 @@ class Router:
             left = float(cap) - rt.store.spend_on(datetime.now(timezone.utc).date())
             if left <= 0:
                 routed.text = (f"Today's ${cap} cap is spent, so I won't call a model to route this. "
-                               "Name the workflow with --workflow, or ask again tomorrow.")
+                               "Name the workflow yourself (" + NAME_IT + "), or ask again tomorrow.")
                 return routed
             limit = min(limit, left)
 
@@ -218,7 +227,7 @@ class Router:
             job.state, job.error = JobState.FAILED, str(exc)[:300]
             self._close(job, budget, routed)
             routed.text = (f"I couldn't route this ({exc}). "
-                           "Name the workflow with --workflow to start it anyway.")[:600]
+                           "Name the workflow yourself (" + NAME_IT + ") to start it anyway.")[:600]
             return routed
 
         decided = parse_route(response.text, workflows)
@@ -262,4 +271,4 @@ class Router:
         names = ", ".join(self.rt.adapter.workflows) or "none"
         return ("I couldn't tell what you need. I can answer questions about the business, "
                 "report HIVE's status or the YouTube channel, or start a workflow "
-                f"({names}). Say which, or name one with --workflow.")
+                f"({names}). Say which, or name one yourself ({NAME_IT}).")

@@ -28,11 +28,15 @@ class ResearchAgent(Agent):
         # Use web search when this adapter grants it; degrade gracefully when not.
         tools = [t for t in ("web_search",) if t in ctx.tools]
         prompt = f"Prepare a research brief on: {subject}"
+        limit = task.get("max_searches") if tools else None
         if tools:
             prompt += (
                 "\nSearch the web for current evidence; cite what you find. "
                 "Mark anything you could not verify as unverified."
             )
+        if limit:
+            prompt += (f"\nUse at most {limit} web searches in all, then write the brief from what "
+                       "you found. Prefer searches that turn up several candidates at once.")
         if instructions := task.get("instructions"):
             # The SOP is the job description (adapter file, trusted — not
             # fenced). Without it research doesn't know what the brief must hold.
@@ -46,7 +50,7 @@ class ResearchAgent(Agent):
             # Trigger payloads come from the outside world — always fenced.
             prompt += "\n\n" + fence(raw_context, source=task.get("source", "trigger"))
         prompt += rework_section(task)  # previous attempt + reviewer feedback, on a rework
-        response = self.ask_model(ctx, prompt, tools=tools)
+        response = self.ask_model(ctx, prompt, tools=tools, max_searches=limit)
         # Only claim the web as a source when a search actually ran: a backend
         # without server-side search (stub, Ollama) works from model memory.
         searched = bool(tools) and response.web_searches > 0

@@ -66,12 +66,13 @@ class Agent:
 
     def ask_model(
         self, ctx: AgentContext, prompt: str, tools: list[str] | None = None,
-        tier: str | None = None,
+        tier: str | None = None, max_searches: int | None = None,
     ) -> ModelResponse:
         """The single chokepoint for model access — kill switch, budget,
         least-privilege tool check, trace. In that order. `tier` overrides the
         agent's own tier for this call (the coordinator's reviews, when the
-        adapter's policies pick a review tier)."""
+        adapter's policies pick a review tier). `max_searches` limits web
+        searches in this call (a step grant's limit; hard on the API)."""
         ctx.kill_switch.check()
         ctx.budget.charge_step()
         tier = tier or self.tier
@@ -80,8 +81,10 @@ class Agent:
         if denied:
             raise ToolNotPermitted(self.name, denied)  # PRD §11.3, hard stop
         system = f"{self.role_prompt}\n\nBusiness profile:\n{ctx.profile}"
+        limit = max_searches if max_searches and "web_search" in requested else None
+        extra = {"max_searches": limit} if limit else {}  # only then: older clients don't take it
         try:
-            response = ctx.model.complete(tier, system, prompt, tools=requested)
+            response = ctx.model.complete(tier, system, prompt, tools=requested, **extra)
         except ModelRefusal as refusal:
             # A declined call still consumed tokens — attribute them, then let
             # the coordinator escalate (no retry on another model, no guessing).
@@ -95,7 +98,7 @@ class Agent:
             ctx.trace.record(ctx.job_id, "model_unavailable", agent=self.name,
                              payload={"tier": tier, "error": str(exc)[:300]})
             raise
-        self._account(ctx, response, requested, prompt, event="model_call", tier=tier)
+        self._account(ctx, response, requested, prompt, event="model_call", tier=tier, extra=extra)
         return response
 
     def _account(self, ctx: AgentContext, response: ModelResponse, tools: list[str],

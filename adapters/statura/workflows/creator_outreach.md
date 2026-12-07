@@ -7,7 +7,9 @@ sla_hours: 48
 budget:
   max_steps: 20
   max_tokens: 300000
-  max_usd: 0.32
+  # A batch is about $0.29, or $0.40 when the reviewer sends the drafts back
+  # once (live runs, 2026-12-04). $0.45 fits that one rework (owner's call).
+  max_usd: 0.45
 steps:
   - id: find
     agent: research
@@ -16,7 +18,7 @@ steps:
     inputs: []
     reads: [wiki/creators, outputs/creator_outreach]   # who's been contacted already
     output: brief
-    done_when: "Brief lists up to 10 fitness or physique creators with 5k-50k followers, each with handle, follower count, engagement evidence and why they fit; none contacted before; anything unchecked is marked unverified."
+    done_when: "Brief lists up to 10 fitness or physique creators with 5k-50k followers, each with handle, a link to where they were found, follower count, engagement evidence and why they fit; none contacted before; anything unchecked is marked unverified."
   - id: draft
     agent: maker
     action: draft_outreach
@@ -36,13 +38,12 @@ steps:
 
 # SOP: Creator outreach (Phase 2)
 
-**Not for use before launch.** This is the build plan's Phase 2 workflow,
-starting after 2027-01-12.
-- Finding creators needs Instagram reads (Business Discovery), which aren't
-  built yet. Until they are, the `find` step works only from creator notes the
-  owner puts in `wiki/creators/`.
-- Trigger it with an `outreach.batch` event (a JSON inbox drop or `POST
-  /events`), not `hive ask`, which starts a post pack.
+Phase 2 work, started early on the owner's call (2026-12-01).
+- The `find` step searches the web (granted to that step alone in
+  `tools.yaml`), and also reads creator notes the owner keeps in
+  `wiki/creators/`.
+- Start it with `hive ask "find 10 creators for outreach"`, `/creator_outreach`
+  on Telegram, or an `outreach.batch` event.
 
 ## find (Research)
 Find up to 10 fitness or physique creators with 5k–50k followers, in any
@@ -51,8 +52,14 @@ country.
 - **Fit:** they post training progress, physique goals or gym content.
 - **Skip:** anyone already contacted (see `outputs/creator_outreach`).
 
-For each creator, record the handle, follower count, an engagement note, and
-one line on why they fit. Mark anything you couldn't check as unverified.
+Search the web for them: Instagram and YouTube profiles, and articles or
+lists that name fitness creators. Follower counts on the web are often old,
+so give each number with where it came from, and mark it unverified unless the
+page shows it as current. The owner checks every profile before sending.
+
+For each creator, record the handle, a link to where you found them, the
+follower count, an engagement note, and one line on why they fit. Mark
+anything you couldn't check as unverified.
 
 ## draft (Maker)
 Write one DM or email per creator. Each should be 4–6 sentences, personal,

@@ -1,5 +1,6 @@
-"""Coordinator review loop: pass, rework-then-pass, exhaustion escalates,
-unparsed fails open, and review can be disabled per adapter."""
+"""Coordinator review loop: pass, rework-then-pass, exhaustion escalates, the
+reviewer can stop the job for the owner, unparsed fails open, and review can
+be disabled per adapter."""
 
 import pytest
 
@@ -120,6 +121,67 @@ def test_exhausted_reworks_escalate_never_accept(tmp_path):
     assert "failed review" in job.error
     pending = rt.coordinator.escalations.pending()
     assert pending and pending[0].reason.value == "low_confidence"
+
+
+def test_an_escalate_verdict_stops_the_job_before_the_next_step(tmp_path):
+    """Live outreach, 2026-12-07: the reviewer passed a "0 of 10 qualify" brief
+    while asking to escalate, so drafting ran for nobody."""
+    model = ScriptedReviewClient([
+        "VERDICT: escalate — the brief found no usable contact for Acme.\n\nNothing to draft from.",
+    ])
+    rt = make_runtime(tmp_path, model)
+    job = rt.trigger(lead())
+    assert job.state is JobState.ESCALATED
+    assert job.error == ("review stopped the job at step 'enrich': "
+                         "the brief found no usable contact for Acme")
+    reviews = [e for e in rt.trace.read(job.id) if e["type"] == "review"]
+    assert [(r["payload"]["step"], r["payload"]["verdict"]) for r in reviews] == [("enrich", "escalate")]
+    assert "step_done" not in trace_types(rt, job)
+    assert not any(e.get("agent") == "maker" for e in rt.trace.read(job.id))  # draft never ran
+    assert not rt.store.list_cards()                                     # no approval card
+    pending = rt.coordinator.escalations.pending()
+    assert pending and pending[0].reason.value == "missing_info"
+    assert "after step 'enrich': the brief found no usable contact" in pending[0].question
+    assert "Nothing to draft from." in pending[0].context
+    escalation = [e for e in rt.trace.read(job.id) if e["type"] == "escalation"]
+    assert escalation and escalation[0]["payload"]["reason"] == "missing_info"
+
+
+def test_a_rework_review_can_escalate_too(tmp_path):
+    model = ScriptedReviewClient([
+        "VERDICT: pass — brief fine.",
+        "VERDICT: revise — missing pricing.",
+        "VERDICT: escalate\n\n**The owner must set a price.** No price is given anywhere.",
+    ])
+    rt = make_runtime(tmp_path, model)
+    job = rt.trigger(lead())
+    assert job.state is JobState.ESCALATED
+    assert job.error == ("review stopped the job at step 'draft': "
+                         "The owner must set a price. No price is given anywhere")
+    assert "rework" in trace_types(rt, job)
+    assert not rt.store.list_cards()
+
+
+@pytest.mark.parametrize("reply, reason", [
+    ("VERDICT: escalate — 0 of 10 creators qualify.", "0 of 10 creators qualify"),
+    ("VERDICT: escalate: nobody qualifies", "nobody qualifies"),
+    ("Thoughts first.\nVERDICT: Escalate\n\n## Decide the scope\nWhy: ...", "Decide the scope"),
+    ("VERDICT: escalate", "no reason given"),
+    ("VERDICT: escalate — " + "x" * 300, "x" * 200 + "…"),
+    ("VERDICT: escalate — " + "word " * 60, ("word " * 40).strip() + "…"),  # ends on a whole word
+])
+def test_the_owner_gets_the_reviewers_one_line(reply, reason):
+    from hive.agents.coordinator import _escalation_reason, _parse_verdict
+
+    assert _parse_verdict(reply)[0] == "escalate"
+    assert _escalation_reason(reply) == reason
+
+
+def test_the_review_prompt_offers_escalate_and_keeps_it_narrow(runtime):
+    runtime.trigger(lead())
+    review = next(p for _, p in runtime.model.calls if p.startswith(REVIEW_PROMPT_PREFIX))
+    assert '"VERDICT: escalate"' in review
+    assert "thin but honest and still usable is a pass" in review
 
 
 def test_unparsed_verdict_fails_open_but_is_traced(tmp_path):

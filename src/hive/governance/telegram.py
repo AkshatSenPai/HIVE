@@ -5,7 +5,9 @@ One loop, no public server:
 - **Push:** every pending card not yet sent goes to the owner's chat with
   Approve and Reject buttons. Cards decided elsewhere (dashboard, CLI, voice)
   get their phone message tidied: buttons removed, outcome shown.
-- **Poll:** `getUpdates` is checked every few seconds for button taps.
+- **Poll:** `getUpdates` is checked every few seconds for button taps, and
+  for the owner's messages, which hive.governance.telegram_ask routes like
+  `hive ask` (one poller, so no update is taken by the wrong reader).
 
 Safety:
 - Only taps from the configured chat's own user count, so use a private chat
@@ -22,6 +24,7 @@ Failures (network, a bad token) are reported, never fatal to `hive serve`.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -37,6 +40,8 @@ _PUSHED_KEY = "telegram_pushed_cards"     # {card_id: message_id}
 _OFFSET_KEY = "telegram_update_offset"
 _PREVIEW_CHARS = 3_000                    # Telegram caps a message at 4,096 characters
 _DEFAULT_POLL_SECONDS = 5.0
+_FILE_PATH = re.compile(r"[A-Za-z0-9_./-]{1,256}")
+MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024    # the Bot API's own getFile limit
 
 
 class TelegramError(RuntimeError):
@@ -72,6 +77,23 @@ class TelegramClient:
         body += data + f"\r\n--{boundary}--\r\n".encode("utf-8")
         return self._result(method, self._send(method, bytes(body),
                                                f"multipart/form-data; boundary={boundary}"))
+
+    def download(self, file_path: str) -> bytes:
+        """A file named by getFile's `file_path` (a voice note). The injected
+        `http` gets method "download"."""
+        if not _FILE_PATH.fullmatch(file_path or "") or ".." in file_path:
+            raise TelegramError(f"telegram download refused: odd file path {file_path!r}")
+        if self._http:
+            return self._result("download", self._http("download", {"file_path": file_path}))
+        request = urllib.request.Request(f"https://api.telegram.org/file/bot{self.bot_token}/{file_path}")
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as raw:
+                data = raw.read(MAX_DOWNLOAD_BYTES + 1)
+        except urllib.error.HTTPError as exc:
+            raise TelegramError(f"telegram download failed: HTTP {exc.code}") from None
+        if len(data) > MAX_DOWNLOAD_BYTES:
+            raise TelegramError("telegram download refused: the file is over 20 MB")
+        return data
 
     @staticmethod
     def _result(method: str, body: dict) -> Any:
@@ -138,10 +160,12 @@ def _confirm_buttons(card: ApprovalCard) -> dict:
 
 class TelegramApprovals:
     def __init__(self, runtime: "Runtime", client: TelegramClient, chat_id: str,
-                 poll_seconds: float = _DEFAULT_POLL_SECONDS) -> None:
+                 poll_seconds: float = _DEFAULT_POLL_SECONDS,
+                 on_message: Callable[[dict], str] | None = None) -> None:
         self.runtime, self.client = runtime, client
         self.chat_id = str(chat_id)
         self.poll_seconds = poll_seconds
+        self.on_message = on_message  # the owner's messages (hive.governance.telegram_ask)
 
     # -- push -------------------------------------------------------------------
 
@@ -184,10 +208,11 @@ class TelegramApprovals:
     # -- poll -------------------------------------------------------------------
 
     def poll_once(self) -> list[str]:
-        """Handle new button taps. Returns one outcome per tap."""
+        """Handle new button taps (and messages, with `on_message`). Returns
+        one outcome per update."""
         offset = int(self.runtime.store.load_state(_OFFSET_KEY) or 0)
-        updates = self.client.call("getUpdates", offset=offset, timeout=0,
-                                   allowed_updates=["callback_query"])
+        kinds = ["callback_query", "message"] if self.on_message else ["callback_query"]
+        updates = self.client.call("getUpdates", offset=offset, timeout=0, allowed_updates=kinds)
         outcomes = []
         for update in updates or []:
             offset = max(offset, int(update["update_id"]) + 1)
@@ -195,6 +220,8 @@ class TelegramApprovals:
                 self.runtime.store.save_state(_OFFSET_KEY, str(offset))  # never handle twice
             if callback := update.get("callback_query"):
                 outcomes.append(self.handle(callback))
+            elif (message := update.get("message")) and self.on_message:
+                outcomes.append(self.on_message(message))
         return outcomes
 
     def handle(self, callback: dict) -> str:
@@ -261,9 +288,13 @@ class TelegramApprovals:
 
 
 def make_telegram_approvals(runtime: "Runtime") -> TelegramApprovals | None:
-    """The bot, if HIVE_TELEGRAM_BOT_TOKEN and HIVE_TELEGRAM_CHAT_ID are set."""
+    """The bot, if HIVE_TELEGRAM_BOT_TOKEN and HIVE_TELEGRAM_CHAT_ID are set:
+    approval cards, plus the owner's messages routed like `hive ask`."""
+    from hive.governance.telegram_ask import TelegramAsk
+
     config = runtime.config
     if not (config.telegram_bot_token and config.telegram_chat_id):
         return None
-    return TelegramApprovals(runtime, TelegramClient(config.telegram_bot_token),
-                             chat_id=config.telegram_chat_id)
+    client = TelegramClient(config.telegram_bot_token)
+    ask = TelegramAsk(runtime, client, chat_id=config.telegram_chat_id)
+    return TelegramApprovals(runtime, client, chat_id=config.telegram_chat_id, on_message=ask.handle)

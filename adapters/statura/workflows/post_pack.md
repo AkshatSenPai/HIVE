@@ -7,7 +7,7 @@ sla_hours: 12
 budget:
   max_steps: 20
   max_tokens: 300000
-  max_usd: 0.32
+  max_usd: 0.32   # about Rs 30 a pack (build plan); below the policy's $0.45 ceiling
 steps:
   - id: research
     agent: research

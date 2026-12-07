@@ -47,6 +47,18 @@ class ReviewFailed(Exception):
         super().__init__(f"step '{step_id}' failed review after {rounds} rework(s)")
 
 
+class ReviewEscalated(Exception):
+    """The reviewer stopped the job for the owner: the output may be honest,
+    but the steps after it would have nothing to work with. Nothing after the
+    step runs. Live outreach, 2026-12-07: the reviewer passed a "0 of 10
+    creators qualify" brief while asking to escalate, and drafting for nobody
+    cost about $0.17."""
+
+    def __init__(self, step_id: str, reason: str, feedback: str) -> None:
+        self.step_id, self.reason, self.feedback = step_id, reason, feedback
+        super().__init__(f"review stopped the job at step '{step_id}': {reason}")
+
+
 class DecisionRefused(Exception):
     """An approval decision was refused before it could act — the card was
     already decided (idempotency) or activity is paused (kill switch). A
@@ -74,7 +86,7 @@ def _review_excerpt(content: str) -> str:
 
 
 def _parse_verdict(text: str) -> tuple[str, str]:
-    """Extract 'pass' | 'revise' | 'unparsed' from a review reply."""
+    """Extract 'pass' | 'revise' | 'escalate' | 'unparsed' from a review reply."""
     for line in text.splitlines():
         stripped = line.strip().lower()
         if stripped.startswith("verdict:"):
@@ -83,7 +95,29 @@ def _parse_verdict(text: str) -> tuple[str, str]:
                 return "revise", text
             if verdict.startswith("pass"):
                 return "pass", text
+            if verdict.startswith("escalate"):
+                return "escalate", text
     return "unparsed", text
+
+
+_REASON_CHARS = 200
+
+
+def _escalation_reason(feedback: str) -> str:
+    """The reviewer's one line for the owner: whatever follows "VERDICT:
+    escalate" on its own line, else the next line with text in it."""
+    lines = feedback.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip().lower().startswith("verdict:"):
+            rest = line.split(":", 1)[1].strip()[len("escalate"):]
+            for candidate in [rest, *lines[i + 1:]]:
+                reason = candidate.replace("**", "").strip().strip("#>-–—:. ").strip()
+                if len(reason) > _REASON_CHARS:  # the full review is the escalation's context
+                    reason = reason[:_REASON_CHARS].rsplit(" ", 1)[0] + "…"
+                if reason:
+                    return reason
+            break
+    return "no reason given"
 
 
 def _artifact_content(artifact: Artifact) -> str:
@@ -239,6 +273,18 @@ class Coordinator(Agent):
                     context=exc.feedback[:1000],
                 )
             )
+        except ReviewEscalated as exc:
+            transition(job, JobState.ESCALATED)
+            job.error = str(exc)
+            self.escalations.raise_escalation(
+                self.escalate(
+                    ctx, reason=EscalationReason.MISSING_INFO,
+                    question=(f"Job {job.id}: the reviewer stopped it after step "
+                              f"'{exc.step_id}': {exc.reason}. Read that step's output, "
+                              f"then rerun with more to go on, or cancel?"),
+                    context=exc.feedback[:1000],
+                )
+            )
         except ModelRefusal as exc:
             # The model declined (content empty or partial — never used). HIVE
             # doesn't silently retry on another model: the owner decides.
@@ -327,8 +373,9 @@ class Coordinator(Agent):
             if agent is None:
                 raise ValueError(f"SOP step '{sop_step.id}' names unknown agent '{sop_step.agent}'")
             # Least privilege per step: the acting agent gets exactly the tools
-            # the adapter grants it — nothing carries over between agents.
-            grants = self.adapter.agent_tools(sop_step.agent)
+            # the adapter grants this step (tools.yaml `steps:`), else the ones
+            # it grants the agent. Nothing carries over between steps.
+            grants = self.adapter.step_tools(sop.name, sop_step)
             ctx.tools = grants
             task: dict = {
                 "subject": job.context.get("subject", job.workflow),
@@ -338,6 +385,8 @@ class Coordinator(Agent):
                 "step": sop_step.id,
                 "instructions": sop.body,
             }
+            if limit := self.adapter.step_max_searches(sop.name, sop_step):
+                task["max_searches"] = limit
             for name in sop_step.inputs:
                 if name in outputs:
                     task[name] = outputs[name]
@@ -352,6 +401,8 @@ class Coordinator(Agent):
                 rounds = 0
                 while True:
                     verdict, feedback = self._review(ctx, job, sop_step, artifact)
+                    if verdict == "escalate":  # nothing after this step runs
+                        raise ReviewEscalated(sop_step.id, _escalation_reason(feedback), feedback)
                     if verdict != "revise":
                         break
                     if rounds >= max_reworks:
@@ -404,9 +455,16 @@ class Coordinator(Agent):
                 f"Done when: {sop_step.done_when or 'no explicit criterion — judge fitness for purpose'}\n\n"
                 + (f"The job's original request (check facts against this):\n{request}\n\n" if request else "")
                 + f"Output to review:\n{_review_excerpt(_artifact_content(artifact))}\n\n"
-                'Reply starting with exactly "VERDICT: pass" or "VERDICT: revise". '
+                'Reply starting with exactly "VERDICT: pass", "VERDICT: revise" or '
+                '"VERDICT: escalate". '
                 "If revise, follow with concrete, actionable feedback the specialist "
-                "can apply — name what is missing or wrong, not just that it is."
+                "can apply — name what is missing or wrong, not just that it is. "
+                "Use escalate only when the steps after this one would have nothing to "
+                "work with and another attempt wouldn't change that: for example, the "
+                "output honestly reports that nothing meeting the criterion was found. "
+                "An output that is thin but honest and still usable is a pass. "
+                "Escalate ends the job here and asks the owner; if you escalate, follow "
+                "with one line saying what the owner needs to decide, then why."
             )
             # Which model reviews is the adapter's call (policies.yaml
             # `review.tier`, checked when the adapter loads); default: planner.

@@ -43,8 +43,8 @@ hive -a adapters/statura ask "How's the channel going?"
 
 ### Asking HIVE (the request router)
 
-`hive ask` (and `POST /ask`) takes anything you'd say to HIVE and uses the
-cheapest path that can handle it:
+`hive ask` (and `POST /ask`, and messages to the Telegram bot) takes anything
+you'd say to HIVE and uses the cheapest path that can handle it:
 
 1. **Rules, no model, $0.** A question about HIVE ("status", "what's
    pending?") gets the brief. A question about the YouTube channel ("how's the
@@ -58,7 +58,8 @@ cheapest path that can handle it:
 
 The router never sends or publishes anything. Its Haiku call is filed as a
 small `router` job, so it's traced and counts toward the daily cap. To skip
-routing, name the workflow: `hive ask -w post_pack "<notes>"`.
+routing, name the workflow: `hive ask -w post_pack "<notes>"`, or
+`/post_pack <notes>` on Telegram.
 
 ### Schedules and the job queue
 
@@ -250,22 +251,42 @@ as today's. `hive digest` prints the full ops digest, which also surfaces
 through consecutive approvals, which you ratify with `hive ratify <step_key>`
 (or `POST /autonomy/ratify`).
 
-### Approval cards on your phone (Telegram)
+### Telegram: approval cards, and asking HIVE
 
 With the same two settings, every new approval card is sent to your Telegram
-with **Approve** and **Reject** buttons. `hive serve` handles this, or run
-`hive telegram` on its own (`--once` does one pass).
+with **Approve** and **Reject** buttons, and HIVE answers what you send the
+bot. `hive serve` handles this, or run `hive telegram` on its own (`--once`
+does one pass).
+
+**Asking HIVE from your phone:** a message to the bot goes through the same
+router as `hive ask`. A question gets its answer in the chat. A gym note
+starts a post pack, and its approval card follows in the same chat. Each
+reply ends with how it was routed and what that cost.
+- **Voice notes:** with local voice (`HIVE_VOICE_BACKEND=local`), Whisper
+  hears the note on this machine and the reply starts with what it heard. Up
+  to 5 minutes.
+- **Commands:** `/morning` (the morning brief), `/status`, `/channel`,
+  `/help`, and `/<workflow> <request>` to skip routing, such as
+  `/post_pack Push day. Bench 70kg x 5 x 3. Day 34.`
+- `hive serve` queues the job and the worker runs it. With `hive telegram` on
+  its own, the job runs right away and taps wait until it's done.
+- Messages sent while HIVE was off are answered when it's back (Telegram
+  keeps them for 24 hours).
+
+On approval cards:
 - **No public server needed:** HIVE checks Telegram for your taps every few
   seconds.
 - **Two taps for consequential cards:** a card that would send, spend or
   publish asks "Yes, send it?" before anything happens.
-- **Only you can decide:** taps from anyone else are refused.
+- **Only you can decide:** taps from anyone else are refused, and messages
+  from anyone else, or from a group, get no reply at all.
 - **The usual rules apply:** the kill switch and "a card is decided once" work
   on the phone exactly as on the dashboard.
 
 Setup takes about 2 minutes:
 1. In Telegram, message **@BotFather**, send `/newbot`, and copy the token.
-2. Send your new bot any message, such as "hi".
+2. Send your new bot any message, such as "hi". (HIVE answers it once it's
+   running.)
 3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy
    the number under `"chat":{"id": ...}`. That is your chat id.
 4. Add both to `.env`, then restart `hive serve`:
@@ -430,6 +451,22 @@ whole pipeline on a local model at $0 — real generated briefs and shortlists
 
 - Consequential actions (send/spend/publish/contract/live-settings) gate on an
   approval card; **spend never fully opens** even at max autonomy.
+- Least privilege: an agent can only use the tools its adapter's `tools.yaml`
+  grants it. A step can have its own grant, which replaces the agent's for
+  that one step:
+  ```yaml
+  steps:
+    creator_outreach.find:          # workflow.step
+      tools: [vault_read, web_search]
+      max_searches: 6               # optional
+  ```
+  Statura's creator outreach searches the web this way while post packs never
+  do. `max_searches` keeps a search step affordable: on the API it's a hard
+  limit per call (`max_uses`); on the Claude plan the model is told the limit
+  and the job's cap is the hard stop. Step grants are checked when the adapter
+  loads: the step must exist and not be the coordinator's, the tools must be
+  `vault_read` or `web_search`, a step that lists `reads:` must keep
+  `vault_read`, and `max_searches` (1 to 20) needs `web_search`.
 - All external content is fenced before it reaches a prompt.
 - Per-job budgets hard-stop and escalate; one global kill switch.
 - Every model call is traced with tokens and dollars attributed.

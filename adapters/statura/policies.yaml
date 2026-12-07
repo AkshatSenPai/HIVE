@@ -30,7 +30,10 @@ budgets:
   per_job:
     max_steps: 20
     max_tokens: 300000        # runaway guard; cache re-reads count, max_usd is the real limit
-    max_usd: 0.32             # about Rs 30 per post pack (build plan)
+    # The ceiling for any Statura job; each workflow sets its own cap below it.
+    # Raised from $0.32 so creator outreach fits one draft rework (owner's
+    # call, 2026-12-04). Post packs keep their own $0.32 (post_pack.md).
+    max_usd: 0.45             # about Rs 42
   global_daily:
     max_usd: 1.0              # about Rs 94 a day across all HIVE jobs
 

@@ -60,11 +60,20 @@ def test_hive_can_never_post_or_send_for_statura():
         assert sop.steps[-1].checkpoint, sop.name
 
 
-def test_post_pack_budget_is_about_30_rupees():
+def test_post_pack_budget_is_about_30_rupees(tmp_path):
     adapter = load_adapter(STATURA)
-    assert adapter.policies["budgets"]["per_job"]["max_usd"] == 0.32
+    assert adapter.policies["budgets"]["per_job"]["max_usd"] == 0.45  # the ceiling (2026-12-04)
     assert adapter.policies["budgets"]["global_daily"]["max_usd"] == 1.0
-    assert adapter.workflows["post_pack"].budget["max_usd"] == 0.32
+    coordinator = statura_runtime(tmp_path).coordinator
+    caps = {name: coordinator._job_budget(sop).max_usd for name, sop in adapter.workflows.items()}
+    assert caps == {"post_pack": 0.32, "creator_outreach": 0.45}  # outreach fits one draft rework
+
+
+def test_every_statura_workflow_sets_its_own_cap():
+    """The policy's $0.45 is a ceiling for outreach's rework; a new workflow
+    must choose its own cap rather than inherit it."""
+    for sop in load_adapter(STATURA).workflows.values():
+        assert sop.budget.get("max_usd"), sop.name
 
 
 def test_a_post_pack_makes_no_opus_calls(tmp_path):
@@ -122,6 +131,30 @@ def test_outreach_batch_ends_with_the_owner_sending(tmp_path):
     assert job.state is JobState.AWAITING_APPROVAL
     card = next(c for c in rt.store.list_cards(ApprovalStatus.PENDING.value) if c.job_id == job.id)
     assert rt.coordinator.resolve_approval(card.id, ApprovalStatus.APPROVED).state is JobState.DONE
+
+
+def test_outreach_stops_at_find_when_its_review_escalates(tmp_path):
+    """Live run, 2026-12-07: 0 of 10 creators qualified, the reviewer passed
+    the brief while asking to escalate, and drafting for nobody cost about
+    $0.17. An escalate verdict now ends the job at find."""
+    from hive.agents.model import REVIEW_PROMPT_PREFIX
+
+    class EscalatingReview(StubModelClient):
+        def complete(self, tier, system, prompt, tools=None, **kwargs):
+            response = super().complete(tier, system, prompt, tools, **kwargs)
+            if prompt.startswith(REVIEW_PROMPT_PREFIX):
+                return response.model_copy(update={
+                    "text": "VERDICT: escalate — 0 of 10 creators qualify; none has a sourced handle."})
+            return response
+
+    rt = Runtime(HiveConfig(adapter_dir=STATURA, data_dir=tmp_path / ".hive"), model=EscalatingReview())
+    job = rt.trigger(Event(type="outreach.batch", metadata={"subject": "10 creators for January"}))
+    assert job.state is JobState.ESCALATED
+    assert job.error == ("review stopped the job at step 'find': "
+                         "0 of 10 creators qualify; none has a sourced handle")
+    assert [a["artifact_type"] for a in rt.store.list_artifacts(job.id)] == ["Plan", "Brief"]
+    assert not any(e.get("agent") == "maker" for e in rt.trace.read(job.id))
+    assert not rt.store.list_cards()
 
 
 # -- maker and reviewer see the original notes (dry run, 2026-11-28) ------------

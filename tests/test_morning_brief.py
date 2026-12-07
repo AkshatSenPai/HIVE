@@ -126,12 +126,13 @@ def test_the_last_24_hours(tmp_path):
     add_job(rt, "creator_outreach", usd=0.20, hours=23)
     add_job(rt, "router", usd=0.0003, hours=1)
     add_job(rt, "router", usd=0.0003, hours=2)
+    add_job(rt, "router", state=JobState.FAILED, hours=4, error="5-hour limit")
     add_job(rt, "post_pack", state=JobState.FAILED, usd=0.01, hours=5, error="model unavailable")
     add_job(rt, "post_pack", usd=5.00, hours=25)  # yesterday morning: outside the window
     text = build_morning_brief(rt, NOW, channel=None).text
     day = text.split("Last 24 hours")[1]
     assert "Finished 3 jobs: 2 post_pack, 1 creator_outreach" in day
-    assert "Answered 2 questions through the router" in day
+    assert "Answered 2 questions through the router; 1 couldn't be routed" in day
     assert "0 escalated, 1 failed (last: post_pack, model unavailable)" in day
     assert "Spent $0.46 (daily cap $" in day
     assert "$5.46 so far in December" in day

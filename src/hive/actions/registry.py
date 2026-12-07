@@ -33,10 +33,16 @@ class ToolNotPermitted(Exception):
         super().__init__(f"agent '{agent}' is not granted tools: {tools}")
 
 
-def anthropic_tool_defs(names: list[str]) -> list[dict[str, Any]]:
+def anthropic_tool_defs(names: list[str], max_searches: int | None = None) -> list[dict[str, Any]]:
     """Map granted HIVE tool names to API tool definitions.
 
     Names without a server-side spec are skipped. vault_read is one: HIVE
     serves it as prompt context, so it never reaches the API as a tool.
+    `max_searches` (a step grant's limit) replaces web_search's max_uses.
     """
-    return [dict(spec) for name in names if (spec := ANTHROPIC_SERVER_TOOLS.get(name))]
+    defs = [dict(spec) for name in names if (spec := ANTHROPIC_SERVER_TOOLS.get(name))]
+    if max_searches:
+        for spec in defs:
+            if spec["name"] == "web_search":
+                spec["max_uses"] = int(max_searches)
+    return defs

@@ -246,6 +246,17 @@ def ogg_opus(wav_bytes: bytes) -> bytes:
     return buf.getvalue()
 
 
+def ogg_to_wav(ogg_bytes: bytes) -> bytes:
+    """A Telegram voice note (OGG/Opus) -> 16-bit PCM WAV, for Whisper.
+    Needs soundfile (the [voice] extra)."""
+    import soundfile as sf
+
+    samples, rate = sf.read(io.BytesIO(ogg_bytes), dtype="int16")
+    buf = io.BytesIO()
+    sf.write(buf, samples, rate, format="WAV", subtype="PCM_16")
+    return buf.getvalue()
+
+
 def kokoro_lang_for(voice: str) -> str:
     """Kokoro voices start with their language: af_heart is American (a),
     bf_emma and bm_george are British (b)."""

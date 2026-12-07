@@ -5,12 +5,21 @@ agents:
     tools: [plan, delegate, review, assemble]
   research:
     # vault_read: the reel library (wiki/reels) and past approved packs
-    # (outputs/post_pack). web_search is deliberately NOT granted yet: research
-    # always uses a granted search, and a live search pass costs about $0.33,
-    # more than a whole post pack's ₹30 budget. No agent gets Instagram tools:
-    # the reel library (`hive reels`, reels.yaml) and the waitlist reply
-    # (`hive waitlist`) call Instagram themselves, outside any agent's prompt.
+    # (outputs/post_pack). No web_search here: research always uses a granted
+    # search, and a search pass would cost more than a whole post pack. No
+    # agent gets Instagram tools: the reel library (`hive reels`, reels.yaml)
+    # and the waitlist reply (`hive waitlist`) call Instagram themselves,
+    # outside any agent's prompt.
     tools: [vault_read]
   maker:
     tools: [vault_read]
+
+# Per-step grants: these replace the agent's tools for that one step.
+steps:
+  # Finding creators means searching the web; post packs still never search.
+  # 6 searches (about $0.16) keeps a batch inside the job's $0.45 cap (owner's
+  # call, 2026-12-04): 14 searches cost $0.33 on their own.
+  creator_outreach.find:
+    tools: [vault_read, web_search]
+    max_searches: 6
 credentials: {}

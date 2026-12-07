@@ -67,7 +67,8 @@ def build_morning_brief(rt: "Runtime", now: datetime | None = None,
     recent = [j for j in jobs if start <= j.updated_at <= end]
     work = [j for j in recent if j.workflow != ROUTER_JOB]
     finished = Counter(j.workflow for j in work if j.state is JobState.DONE)
-    questions = sum(1 for j in recent if j.workflow == ROUTER_JOB)
+    questions = sum(1 for j in recent if j.workflow == ROUTER_JOB and j.state is JobState.DONE)
+    unrouted = sum(1 for j in recent if j.workflow == ROUTER_JOB and j.state is JobState.FAILED)
     escalated_today = sum(1 for j in work if j.state is JobState.ESCALATED)
     failed_today = [j for j in work if j.state is JobState.FAILED]
     spent_day = sum(j.spend_usd for j in recent)
@@ -99,13 +100,14 @@ def build_morning_brief(rt: "Runtime", now: datetime | None = None,
     if finished:
         kinds = ", ".join(f"{n} {name}" for name, n in finished.most_common())
         text.append(f"• Finished {_count(sum(finished.values()), 'job')}: {kinds}")
-    if questions:
-        text.append(f"• Answered {_count(questions, 'question')} through the router")
+    if questions or unrouted:
+        text.append(f"• Answered {_count(questions, 'question')} through the router"
+                    + (f"; {unrouted} couldn't be routed (model unavailable or capped)" if unrouted else ""))
     if escalated_today or failed_today:
         text.append(f"• {escalated_today} escalated, {len(failed_today)} failed"
                     + (f" (last: {failed_today[-1].workflow}, {_cut(failed_today[-1].error, 60)})"
                        if failed_today else ""))
-    if not (finished or questions or escalated_today or failed_today):
+    if not (finished or questions or unrouted or escalated_today or failed_today):
         text.append("• Quiet: no jobs ran.")
     text.append(f"• Spent {_usd(spent_day)}" + (f" (daily cap {_usd(cap)})" if cap else "")
                 + f"; {_usd(spent_month)} so far in {now:%B}")

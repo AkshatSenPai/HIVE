@@ -139,10 +139,13 @@ class ModelResponse(BaseModel):
 class ModelClient(Protocol):
     def complete(
         self, tier: str, system: str, prompt: str, tools: list[str] | None = None,
-        images: list[bytes] | None = None,
+        images: list[bytes] | None = None, max_searches: int | None = None,
     ) -> ModelResponse:
         """`images`: JPEG bytes shown to the model before the prompt (the reel
-        library's frames). Only callers that need vision pass it."""
+        library's frames). Only callers that need vision pass it.
+        `max_searches`: a web-search limit for this call. The API enforces it
+        (max_uses); Claude Code and the local backends can't, so the prompt
+        states it and the job's cap is the hard stop."""
         ...
 
 
@@ -155,14 +158,16 @@ class StubModelClient:
         self.calls: list[tuple[str, str]] = []  # (tier, prompt) for assertions
         self.tool_requests: list[tuple[str, list[str]]] = []  # (tier, tools)
         self.image_requests: list[tuple[str, int]] = []  # (tier, number of images)
+        self.search_limits: list[int | None] = []  # max_searches per call
 
     def complete(
         self, tier: str, system: str, prompt: str, tools: list[str] | None = None,
-        images: list[bytes] | None = None,
+        images: list[bytes] | None = None, max_searches: int | None = None,
     ) -> ModelResponse:
         self.calls.append((tier, prompt))
         if tools:
             self.tool_requests.append((tier, list(tools)))
+        self.search_limits.append(max_searches)
         if images:
             self.image_requests.append((tier, len(images)))
         model = self.routing.get(tier, self.routing["specialist"])
@@ -218,12 +223,12 @@ class AnthropicModelClient:
 
     def complete(
         self, tier: str, system: str, prompt: str, tools: list[str] | None = None,
-        images: list[bytes] | None = None,
+        images: list[bytes] | None = None, max_searches: int | None = None,
     ) -> ModelResponse:
         from hive.actions.registry import anthropic_tool_defs
 
         model = self.routing.get(tier, self.routing["specialist"])
-        tool_defs = anthropic_tool_defs(tools or [])
+        tool_defs = anthropic_tool_defs(tools or [], max_searches=max_searches)
         content: str | list[dict] = (
             _image_blocks(images) + [{"type": "text", "text": prompt}] if images else prompt)
         messages: list[dict] = [{"role": "user", "content": content}]
@@ -400,7 +405,7 @@ class ClaudeCodeModelClient:
 
     def complete(
         self, tier: str, system: str, prompt: str, tools: list[str] | None = None,
-        images: list[bytes] | None = None,
+        images: list[bytes] | None = None, max_searches: int | None = None,
     ) -> ModelResponse:
         import json
         import os
@@ -500,7 +505,7 @@ class OllamaModelClient:
 
     def complete(
         self, tier: str, system: str, prompt: str, tools: list[str] | None = None,
-        images: list[bytes] | None = None,
+        images: list[bytes] | None = None, max_searches: int | None = None,
     ) -> ModelResponse:
         import json
         import urllib.request
