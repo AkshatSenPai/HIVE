@@ -48,8 +48,10 @@ you'd say to HIVE and uses the cheapest path that can handle it:
 
 1. **Rules, no model, $0.** A question about HIVE ("status", "what's
    pending?") gets the brief. A question about the YouTube channel ("how's the
-   channel going?", "how many subs this week?") gets the channel report. If the
-   business has only one workflow, a plain statement goes straight to it.
+   channel going?", "how many subs this week?") gets the channel report. A
+   question about the app's money ("how's revenue?", "what's the MRR?") gets
+   the RevenueCat report. If the business has only one workflow, a plain
+   statement goes straight to it.
 2. **One Haiku call, about $0.0003.** It answers a simple question from the
    business profile ("is the founding price ₹1,499?"), picks the workflow (gym
    notes → `post_pack`, "find 10 creators" → `creator_outreach`, "a user
@@ -124,6 +126,39 @@ daily quota units.
    HIVE_YOUTUBE_CHANNEL=@yourhandle    # or the channel id, UC...
    ```
 3. `hive channel`. HIVE sends the key in a header, never in a URL.
+
+### RevenueCat (subscriptions and revenue)
+
+`hive revenue` (or `/revenue` on Telegram, or asking "how's revenue?", "what's
+the MRR?", "how many trials?") reports the numbers on RevenueCat's Overview:
+- active subscriptions and trials;
+- MRR and the last 28 days' revenue;
+- new and active customers.
+
+It also shows the change since the last day checked, and for Statura how many
+of the 500 founding places are taken. The morning brief has a Revenue section,
+and once 80% of the founding places are taken it says so under "Needs you".
+
+It's one read-only call to RevenueCat's API v2 (`metrics/overview`). No model
+runs, so it's $0. A nightly schedule (`revenue_snapshot`, 23:40) saves the
+day's numbers, so the morning shows yesterday's change.
+
+The founding count is a floor: everyone subscribed now took a place, and
+anyone who cancelled took one too, so the real number is at least this.
+
+1. In RevenueCat, open the project's **API keys** and create a **secret API
+   key** for **API v2**. Give it only **Charts & metrics → overview: read**,
+   and no access to anything else, so HIVE can read these numbers and nothing
+   more.
+2. Add to `.env`:
+   ```
+   HIVE_REVENUECAT_API_KEY=<the v2 secret key>
+   HIVE_REVENUECAT_PROJECT_ID=proj_...   # from the dashboard URL
+   HIVE_REVENUECAT_CURRENCY=USD          # optional; RevenueCat converts (e.g. INR)
+   ```
+3. `hive revenue`. HIVE sends the key in a header, never in a URL, and never
+   shows it in an error. An error says what to fix: the key (401), its
+   permission (403), the project id (404) or a rate limit (429).
 
 ### Voice (local, optional — owner channel)
 
@@ -449,6 +484,9 @@ tests/                  # FSM, budgets, gates, fencing, adapter, pipeline, API
 | `HIVE_CLAUDE_TIMEOUT` | seconds per `claude_code` call        | `600` |
 | `HIVE_YOUTUBE_API_KEY` | YouTube Data API key for channel status (read-only) | — |
 | `HIVE_YOUTUBE_CHANNEL` | the channel to report on: `@handle` or `UC...` id | — |
+| `HIVE_REVENUECAT_API_KEY` | RevenueCat v2 secret key with only `charts_metrics:overview:read` | — |
+| `HIVE_REVENUECAT_PROJECT_ID` | the RevenueCat project: `proj_...` from the dashboard URL | — |
+| `HIVE_REVENUECAT_CURRENCY` | the currency money is reported in (RevenueCat converts) | `USD` |
 | `HIVE_DIGEST_TIME` | when the morning brief goes out, local `HH:MM` | `09:00` |
 | `HIVE_BRIEF_VOICE` | a Kokoro voice for the brief's voice note (`bf_emma`, `bm_george`...); unset = text only | — |
 

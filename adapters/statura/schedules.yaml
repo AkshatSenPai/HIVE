@@ -17,3 +17,11 @@ schedules:
     every: day
     at: "23:30"
     task: channel
+
+  # Save a RevenueCat snapshot every night, so the morning brief shows a day's
+  # change in subscriptions and revenue. One read-only call, $0. It skips
+  # itself until HIVE_REVENUECAT_API_KEY and HIVE_REVENUECAT_PROJECT_ID are set.
+  - name: revenue_snapshot
+    every: day
+    at: "23:40"
+    task: revenue

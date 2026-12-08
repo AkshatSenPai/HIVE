@@ -5,6 +5,7 @@
   hive ask "<request>" [-w WF]   ask anything: rules answer for $0, else Haiku answers or
                                  picks the workflow, else a full job (-w names the workflow)
   hive channel                   the YouTube channel's numbers (read-only, $0)
+  hive revenue                   the app's subscriptions and revenue from RevenueCat (read-only, $0)
   hive schedules [--run NAME]    the adapter's schedules (schedules.yaml), or run one now
   hive queue [--run]             jobs queued for the background worker, or run them now
   hive demo                      run the pilot workflow end-to-end (offline stub model)
@@ -122,6 +123,14 @@ def cmd_channel(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_revenue(args: argparse.Namespace) -> int:
+    """The RevenueCat report: read-only, no model, $0."""
+    from hive.router import Router
+
+    print(Router(_runtime(args)).revenue_status())
+    return 0
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     rt = _runtime(args)
     sop = next(iter(rt.adapter.workflows.values()), None)
@@ -202,14 +211,16 @@ def cmd_digest(args: argparse.Namespace) -> int:
 
 
 def cmd_morning(args: argparse.Namespace) -> int:
-    """The morning brief: what's waiting, the last 24 hours, today, the channel."""
-    from hive.governance.morning import build_morning_brief, channel_report
+    """The morning brief: what's waiting, the last 24 hours, today, revenue, the channel."""
+    from hive.governance.morning import build_morning_brief, channel_report, revenue_report
 
     rt = _runtime(args)
     if args.send:  # deliver() builds the same brief, so it isn't printed twice
         _deliver_morning(rt)
         return 0
-    brief = build_morning_brief(rt, channel=None if args.no_channel else channel_report)
+    offline = args.no_channel  # no network calls: skip YouTube and RevenueCat
+    brief = build_morning_brief(rt, channel=None if offline else channel_report,
+                                revenue=None if offline else revenue_report)
     print(brief.text)
     if args.spoken:
         print("\nvoice note script:\n" + brief.spoken)
@@ -461,6 +472,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ask.set_defaults(func=cmd_ask)
 
     sub.add_parser("channel").set_defaults(func=cmd_channel)
+    sub.add_parser("revenue").set_defaults(func=cmd_revenue)
 
     p_schedules = sub.add_parser("schedules")
     p_schedules.add_argument("--run", metavar="NAME", default=None, help="run this schedule now")
@@ -476,7 +488,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_morning = sub.add_parser("morning")
     p_morning.add_argument("--send", action="store_true", help="deliver it now (counts as today's)")
-    p_morning.add_argument("--no-channel", action="store_true", help="skip the YouTube numbers")
+    p_morning.add_argument("--no-channel", action="store_true", help="skip the YouTube and RevenueCat numbers (no network calls)")
     p_morning.add_argument("--spoken", action="store_true", help="also print the voice note's script")
     p_morning.set_defaults(func=cmd_morning)
 

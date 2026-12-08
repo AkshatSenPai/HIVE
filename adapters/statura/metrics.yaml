@@ -14,3 +14,6 @@ tracked:
 revenue_linked:
   pilot_workflow: post_pack
   measure: waitlist_signups           # before launch; paying_subscribers after
+# The founding price is for the first 500 subscribers (profile). The RevenueCat
+# report and the morning brief count places taken (`hive revenue`).
+founding_places: 500

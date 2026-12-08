@@ -23,7 +23,7 @@ fires; a schedule that was due runs once the switch is released.
 
 Workflow runs are ordinary jobs, so their caps, gates and approval cards all
 apply. The tasks spend through jobs of their own (the reel library) or not at
-all (the channel snapshot).
+all (the channel and revenue snapshots).
 """
 
 from __future__ import annotations
@@ -186,7 +186,23 @@ def _task_channel(rt: Runtime) -> str:
     return f"snapshot saved: {subscribers} subscribers, {report.views:,} views, {report.videos} videos"
 
 
-TASKS: dict[str, Callable[["Runtime"], str]] = {"reels": _task_reels, "channel": _task_channel}
+def _task_revenue(rt: Runtime) -> str:
+    """Save the day's RevenueCat snapshot, so changes are measured even on
+    days nobody asks. Read-only, no model, $0."""
+    from hive.actions.revenuecat import report_for
+
+    config = rt.config
+    if not (config.revenuecat_api_key and config.revenuecat_project):
+        return "skipped: RevenueCat isn't set up (HIVE_REVENUECAT_API_KEY, HIVE_REVENUECAT_PROJECT_ID)"
+    with rt.lock:  # one HTTP call, then one state write
+        report = report_for(rt)
+    subs = report.value("active_subscriptions")
+    return (f"snapshot saved: {len(report.metrics)} metrics"
+            + (f", {subs:,.0f} active subscriptions" if subs is not None else ""))
+
+
+TASKS: dict[str, Callable[["Runtime"], str]] = {"reels": _task_reels, "channel": _task_channel,
+                                                "revenue": _task_revenue}
 
 
 # -- the scheduler ---------------------------------------------------------------------

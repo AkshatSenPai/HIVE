@@ -160,7 +160,9 @@ def test_todays_schedules(tmp_path):
     assert "• 07:00 reel_library (task reels)" in today
     assert "• 23:30 channel_snapshot (task channel)" in today
     assert today.index("reel_library") < today.index("channel_snapshot")
-    assert "Today: reel library at 7 am, channel snapshot at 11:30 pm." in brief.spoken
+    assert "• 23:40 revenue_snapshot (task revenue)" in today
+    assert ("Today: reel library at 7 am, channel snapshot at 11:30 pm, revenue snapshot at 11:40 pm."
+            in brief.spoken)
     wednesday = build_morning_brief(rt, NOW, channel=None).text
     assert "reel_library" not in wednesday and "23:30 channel_snapshot" in wednesday
 

@@ -51,7 +51,8 @@ schedules:
 def test_statura_schedules_load():
     schedules = load_adapter(STATURA).schedules
     assert [(s.name, s.every, s.at, s.task) for s in schedules] == [
-        ("reel_library", "monday", "07:00", "reels"), ("channel_snapshot", "day", "23:30", "channel")]
+        ("reel_library", "monday", "07:00", "reels"), ("channel_snapshot", "day", "23:30", "channel"),
+        ("revenue_snapshot", "day", "23:40", "revenue")]
 
 
 def test_an_adapter_without_schedules_has_none():

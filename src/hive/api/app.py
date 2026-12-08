@@ -179,6 +179,14 @@ def create_app(runtime: Runtime | None = None, web_dir: Path | None = None) -> F
         with lock:  # it saves the day's snapshot
             return {"text": Router(rt).channel_status()}
 
+    @app.get("/revenue")
+    def revenue() -> dict[str, str]:
+        """The app's subscriptions and revenue from RevenueCat (read-only, $0)."""
+        from hive.router import Router
+
+        with lock:  # it saves the day's snapshot
+            return {"text": Router(rt).revenue_status()}
+
     @app.get("/schedules")
     def schedules() -> dict[str, Any]:
         """The adapter's schedules: when each runs next, and how its last run went."""
@@ -311,13 +319,15 @@ def create_app(runtime: Runtime | None = None, web_dir: Path | None = None) -> F
         return Response(content=wav, media_type="audio/wav")
 
     @app.get("/morning")
-    def morning(channel: bool = True) -> dict[str, str]:
+    def morning(channel: bool = True, revenue: bool = True) -> dict[str, str]:
         """The morning brief: what's waiting, the last 24 hours, today's
-        schedules and the YouTube numbers (channel=false skips YouTube)."""
-        from hive.governance.morning import build_morning_brief, channel_report
+        schedules, RevenueCat and the YouTube numbers (channel=false skips
+        YouTube, revenue=false skips RevenueCat)."""
+        from hive.governance.morning import build_morning_brief, channel_report, revenue_report
 
         with rt.lock:
-            brief = build_morning_brief(rt, channel=channel_report if channel else None)
+            brief = build_morning_brief(rt, channel=channel_report if channel else None,
+                                        revenue=revenue_report if revenue else None)
         return {"text": brief.text, "spoken": brief.spoken}
 
     @app.post("/digest/send")

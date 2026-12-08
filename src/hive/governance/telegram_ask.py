@@ -8,7 +8,7 @@ and the job's approval card follows in the same chat.
 - **Voice notes:** transcribed on this machine by Whisper (needs
   HIVE_VOICE_BACKEND=local), then routed like text. The reply starts with
   what HIVE heard.
-- **Commands:** /help, /morning (the morning brief), /status, /channel, and
+- **Commands:** /help, /morning (the morning brief), /status, /channel, /revenue, and
   /<workflow> <request> to skip routing (/post_pack Push day...).
 
 Only the owner counts: a message must come from the configured chat id in a
@@ -111,7 +111,7 @@ class TelegramAsk:
                 brief = build_morning_brief(self.rt)
             self._reply(message, brief.text)
             return "morning"
-        if command in ("status", "brief", "channel", "youtube"):
+        if command in ("status", "brief", "channel", "youtube", "revenue", "mrr"):
             return self._ask(message, command, heard=heard)
         if command in self.rt.adapter.workflows:
             return self._ask(message, rest, workflow=command, heard=heard)
@@ -146,6 +146,7 @@ class TelegramAsk:
             "/morning  the morning brief",
             "/status  what's waiting and what's running",
             "/channel  the YouTube numbers",
+            "/revenue  subscriptions and revenue (RevenueCat)",
         ]
         lines += [f"/{name} <request>  start {name} without routing" for name in names if name.isidentifier()]
         return "\n".join(lines)

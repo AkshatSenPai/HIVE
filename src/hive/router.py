@@ -2,8 +2,9 @@
 cheapest path that can handle it.
 
 1. Rules, no model, $0. Questions about HIVE get the brief, questions about
-   the YouTube channel get the channel report, and a plain statement goes
-   straight to the adapter's workflow when it has only one.
+   the YouTube channel get the channel report, questions about the app's
+   subscriptions and revenue get the RevenueCat report, and a plain statement
+   goes straight to the adapter's workflow when it has only one.
 2. One Haiku call (extractor tier). It answers a simple question from the
    business profile, or picks the workflow, or asks the owner one short
    question.
@@ -34,7 +35,7 @@ from hive.policy.budgets import Budget, BudgetExceeded
 if TYPE_CHECKING:
     from hive.runtime import Runtime
 
-ROUTES = ("answer", "status", "channel", "workflow", "unclear")
+ROUTES = ("answer", "status", "channel", "revenue", "workflow", "unclear")
 ROUTER_JOB = "router"  # the workflow name its Haiku calls are filed under
 MAX_USD = 0.02         # per routed request; a Haiku call is about $0.001
 MAX_MESSAGE_CHARS = 4000
@@ -49,14 +50,23 @@ _QUESTION = re.compile(
     r"tell me|show me|give me|update me|any update)\b", re.IGNORECASE)
 _CHANNEL = re.compile(r"\b(youtube|channel|subscribers?|subs)\b", re.IGNORECASE)
 _STATUS = re.compile(r"\b(status|approvals?|pending|escalat\w*|jobs?)\b", re.IGNORECASE)
-_COMMANDS = {"status": "status", "brief": "status", "channel": "channel", "youtube": "channel"}
+# The app's money and subscriptions (RevenueCat). Narrow on purpose: "how much
+# is the subscription?" is a price question for the profile, and plain
+# "subscribers"/"subs" stays with the YouTube channel.
+_REVENUE = re.compile(
+    r"\b(revenue|mrr|arr|sales|revenuecat|earnings|paying (users|subscribers|customers)|"
+    r"(app|statura) (subscribers|users)|active (subscriptions|trials)|founding places)\b"
+    r"|\bhow many (subscriptions|trials|customers|paying)\b", re.IGNORECASE)
+_YOUTUBE = re.compile(r"\b(youtube|channel)\b", re.IGNORECASE)
+_COMMANDS = {"status": "status", "brief": "status", "channel": "channel", "youtube": "channel",
+             "revenue": "revenue", "mrr": "revenue"}
 
 
 @dataclass
 class Routed:
     """What happened to one request."""
 
-    route: str               # answer | status | channel | workflow | unclear
+    route: str               # answer | status | channel | revenue | workflow | unclear
     tier: str                # rules | haiku | owner (the owner named the workflow)
     text: str = ""           # the answer, or the question back to the owner
     workflow: str | None = None
@@ -89,6 +99,8 @@ def rule_route(message: str, workflows: list[str]) -> tuple[str, str | None] | N
     if command := _COMMANDS.get(text.lower().rstrip("?.! ")):
         return command, None
     if _QUESTION.search(text):
+        if _REVENUE.search(text) and not _YOUTUBE.search(text):
+            return "revenue", None
         if _CHANNEL.search(text):
             return "channel", None
         if _STATUS.search(text):
@@ -109,6 +121,8 @@ def router_prompt(message: str, workflows: dict) -> str:
         '- "status": a question about HIVE itself: its jobs, approvals, escalations, model spend.',
         '- "channel": a question about the YouTube channel or its audience: views, subscribers '
         '("subs"), uploads, growth.',
+        '- "revenue": a question about the app\'s own numbers: paying subscriptions, trials, '
+        "customers, MRR, revenue, founding places taken.",
         '- "workflow": work that one of these workflows does. Give its exact name.',
     ]
     # Workflows meant for owner requests come first: the usual pick.
@@ -180,6 +194,8 @@ class Router:
             routed.text = build_brief(self.rt.store, self.rt.adapter.policies)
         elif route == "channel":
             routed.text = self.channel_status()
+        elif route == "revenue":
+            routed.text = self.revenue_status()
         elif route == "workflow" and name:
             return self._run(name, message, source, routed)
         elif route == "unclear":
@@ -269,6 +285,16 @@ class Router:
         except (YouTubeError, ValueError) as exc:
             return f"I couldn't read the channel: {exc}"
         return format_report(report)
+
+    def revenue_status(self) -> str:
+        """The RevenueCat report, read-only and $0. Says what to set up if it isn't."""
+        from hive.actions.revenuecat import NOT_SET_UP, RevenueCatError, format_report, report_for
+
+        try:
+            report = report_for(self.rt)
+        except (RevenueCatError, ValueError) as exc:
+            return f"I couldn't read RevenueCat: {exc}"
+        return NOT_SET_UP if report is None else format_report(report)
 
     def _options(self) -> str:
         names = ", ".join(self.rt.adapter.workflows) or "none"

@@ -1,12 +1,14 @@
 """The morning brief (build plan, Phase 2): one Telegram message each morning
 with what's waiting on the owner, what HIVE did in the last 24 hours, what
-runs today and how the YouTube channel is doing. A local Kokoro voice can
-read it out as a voice note (HIVE_BRIEF_VOICE).
+runs today, the app's subscriptions and revenue (RevenueCat) and how the
+YouTube channel is doing. A local Kokoro voice can read it out as a voice
+note (HIVE_BRIEF_VOICE).
 
 It is the morning message: the delivery scheduler sends it at
 HIVE_DIGEST_TIME, and the vault archive keeps it together with the full ops
 digest. No model call, so $0. The channel numbers cost 3 YouTube quota units,
-and the voice note runs on this machine.
+the revenue numbers one read-only RevenueCat call, and the voice note runs on
+this machine.
 
 The brief covers the adapter `hive serve` runs, so another business's jobs in
 the same data folder stay out of it (they're still in the full digest).
@@ -24,6 +26,7 @@ from hive.governance.digest import _money_phrase, build_digest
 from hive.jobs.models import JobState
 
 if TYPE_CHECKING:
+    from hive.actions.revenuecat import RevenueReport
     from hive.actions.youtube import ChannelReport
     from hive.runtime import Runtime
 
@@ -50,10 +53,23 @@ def channel_report(rt: "Runtime") -> "ChannelReport | None":
     return check_channel(YouTubeClient(config.youtube_api_key), config.youtube_channel, store=rt.store)
 
 
+def revenue_report(rt: "Runtime") -> "RevenueReport | None":
+    """Today's RevenueCat numbers (also saves the day's snapshot), or None when
+    RevenueCat isn't set up. Raises when it can't be reached."""
+    from hive.actions.revenuecat import report_for
+
+    return report_for(rt)
+
+
+_FOUNDING_WARN = 0.8  # "Needs you" once this share of founding places is taken
+
+
 def build_morning_brief(rt: "Runtime", now: datetime | None = None,
-                        channel: Callable[["Runtime"], Any] | None = channel_report) -> MorningBrief:
+                        channel: Callable[["Runtime"], Any] | None = channel_report,
+                        revenue: Callable[["Runtime"], Any] | None = revenue_report) -> MorningBrief:
     """`now` is the owner's local time (naive, like datetime.now()).
-    `channel=None` leaves the YouTube section out (no network call)."""
+    `channel=None` leaves the YouTube section out and `revenue=None` the
+    RevenueCat one (no network call)."""
     now = now or datetime.now()
     end = now.astimezone()  # naive -> the machine's local zone; job times are UTC
     start = end - timedelta(hours=24)
@@ -79,9 +95,19 @@ def build_morning_brief(rt: "Runtime", now: datetime | None = None,
     cap = _cap(rt.adapter.policies)
     today = _today(rt, now)
 
+    money, money_line = None, ""
+    if revenue is not None:
+        try:
+            money = revenue(rt)
+        except Exception as exc:  # the brief goes out even when RevenueCat doesn't answer
+            money_line = f"• Couldn't check RevenueCat: {_cut(str(exc), 120)}"
+    founding = _founding_alert(money)
+
     text = [f"HIVE morning brief: {adapter}, {now:%a} {now.day} {now:%b}", "", "Needs you"]
-    if not pending and not escalated:
+    if not pending and not escalated and not founding:
         text.append("• Nothing is waiting on you.")
+    if founding:
+        text.append(founding)
     if pending:
         text.append(f"• {_count(len(pending), 'approval')} waiting:")
         for card in pending[:_SHOWN]:
@@ -118,6 +144,11 @@ def build_morning_brief(rt: "Runtime", now: datetime | None = None,
         text += ["", "Today"]
         text += [f"• {when:%H:%M} {row['name']} ({row['what']})" for when, row in today]
 
+    if money is not None or money_line:
+        since = f" (changes since {_day(money.baseline['date'])})" if money is not None and money.baseline else ""
+        text += ["", f"Revenue{since}"]
+        text += _revenue_lines(money) if money is not None else [money_line]
+
     report, channel_line = None, ""
     if channel is not None:
         try:
@@ -128,7 +159,7 @@ def build_morning_brief(rt: "Runtime", now: datetime | None = None,
             text += ["", "YouTube"]
             text += _channel_lines(report) if report is not None else [channel_line]
 
-    spoken = _spoken(pending, escalated, finished, questions, spent_day, today, report)
+    spoken = _spoken(pending, escalated, finished, questions, spent_day, today, report, money)
     return MorningBrief(text="\n".join(text), spoken=spoken,
                         digest=build_digest(rt.store, rt.adapter.policies))
 
@@ -165,10 +196,62 @@ def _channel_lines(report: "ChannelReport") -> list[str]:
     return lines
 
 
-def _spoken(pending, escalated, finished, questions, spent_day, today, report) -> str:
+def _founding_alert(money: "RevenueReport | None") -> str:
+    """A "Needs you" line once most founding places are taken, else ""."""
+    taken = money.founding_taken() if money is not None else None
+    if taken is None:
+        return ""
+    places = money.founding_places
+    if taken >= places:
+        return f"• Founding price: all {places} places are taken. Switch new subscribers to the regular price."
+    if taken >= _FOUNDING_WARN * places:
+        return (f"• Founding price: at least {taken} of {places} places taken. "
+                "Plan the switch to the regular price.")
+    return ""
+
+
+def _revenue_lines(money: "RevenueReport") -> list[str]:
+    from hive.actions.revenuecat import amount, change
+
+    if not money.metrics:
+        return ["• RevenueCat returned no metrics yet"]
+    lines = [f"• {m.label}: {amount(m, money.currency)}{change(m, money.baseline, money.currency)}"
+             for m in money.metrics]
+    taken = money.founding_taken()
+    if taken is not None and taken < money.founding_places:
+        lines.append(f"• Founding places: at least {taken} of {money.founding_places} taken")
+    return lines
+
+
+_CURRENCY_WORDS = {"USD": "dollars", "INR": "rupees", "EUR": "euros", "GBP": "pounds"}
+
+
+def _spoken_revenue(money: "RevenueReport") -> str:
+    subs, mrr = money.get("active_subscriptions"), money.get("mrr")
+    if subs is None and mrr is None:
+        return ""
+    words = []
+    if subs is not None:
+        line = f"The app has {subs.value:,.0f} active subscription{'' if subs.value == 1 else 's'}"
+        before = ((money.baseline or {}).get("metrics") or {}).get("active_subscriptions")
+        if isinstance(before, (int, float)) and before != subs.value:
+            diff = subs.value - before
+            line += f", {'up' if diff > 0 else 'down'} {abs(diff):,.0f} since {_day(money.baseline['date'])}"
+        words.append(line)
+    if mrr is not None:
+        unit = _CURRENCY_WORDS.get(money.currency, money.currency)
+        words.append(f"monthly recurring revenue is {mrr.value:,.0f} {unit}")
+    sentence = ", and ".join(words) + "."
+    return sentence[0].upper() + sentence[1:]
+
+
+def _spoken(pending, escalated, finished, questions, spent_day, today, report, money=None) -> str:
     parts = ["Good morning."]
-    if not pending and not escalated:
+    founding = _founding_alert(money)
+    if not pending and not escalated and not founding:
         parts.append("Nothing is waiting on you.")
+    if founding:
+        parts.append(founding.removeprefix("• "))
     if pending:
         titles = " and ".join(_say(c.title, 50) for c in pending[:2])
         more = f", and {len(pending) - 2} more" if len(pending) > 2 else ""
@@ -186,6 +269,8 @@ def _spoken(pending, escalated, finished, questions, spent_day, today, report) -
         parts.append(f"In the last day HIVE {' and '.join(done)}, and spent {_money_phrase(spent_day)}.")
     else:
         parts.append(f"No jobs ran in the last day. HIVE spent {_money_phrase(spent_day)}.")
+    if money is not None and (said := _spoken_revenue(money)):
+        parts.append(said)
     if report is not None and report.subscribers is not None:
         base = (report.baseline or {}).get("subscribers")
         line = f"The channel has {report.subscribers} subscribers"

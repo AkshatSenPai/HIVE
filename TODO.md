@@ -189,6 +189,12 @@ The owner wants HIVE to run the whole business, not only Statura's post packs, s
   - [ ] 💳 **Launch-day volume:** at about $0.05 a reply, about 15 replies a day plus a post pack fit the $1 daily cap. More than that needs a higher daily cap (the owner's call).
   - [ ] 🟢 **Later:** read Play Store reviews (Google Play Developer API, read-only) and Instagram DMs straight into `support.question`, instead of pasting.
 - [ ] 🟢 **Analyst connectors:** RevenueCat, Metricool and Meta Ads numbers for the morning brief.
+  - [x] 🟢 **RevenueCat (2026-12-08).** `actions/revenuecat.py`: one read-only call to API v2 `metrics/overview`, using a v2 secret key with only `charts_metrics:overview:read`. It reports active subscriptions and trials, MRR, 28-day revenue, and new and active customers. Metrics are read by id, so any new ones RevenueCat adds still show. A snapshot a day gives the change since yesterday. Statura's `metrics.yaml` sets `founding_places: 500`, which gives a floor on places taken; the brief's "Needs you" warns at 80%, and again when all are taken.
+    - **Where it shows:** `hive revenue`, `GET /revenue`, `/revenue` on Telegram, the router's rules ($0: "how's revenue?", "what's the MRR?", "how many trials?"; plain "subs" still means YouTube), the morning brief's Revenue section and its voice note, and a nightly `revenue_snapshot` schedule (23:40). No model, $0.
+    - **Not used yet:** the Charts API, for per-product counts such as an exact founding count. RevenueCat's docs don't pin down its response shapes yet (2026-12-08).
+    - **Not checked live:** there's no key yet, and nothing to report before launch. The tests use the documented response shape, and the CLI was smoke-tested without a key.
+  - [ ] 👤 **Owner:** create the RevenueCat v2 secret key (overview read only) and set `HIVE_REVENUECAT_API_KEY` and `HIVE_REVENUECAT_PROJECT_ID`; then run `hive revenue` once to check it live.
+  - [ ] 🟢 Metricool and Meta Ads, once posting and ads are regular.
 - [ ] 🟢 **Dashboard metric cards:** the API side only. The owner designs the UI.
 - [ ] 🟢 **Monthly new-SOPs check,** and real coordinator planning (below).
 - [ ] 🧊 **A faceless YouTube channel as its own adapter.** The BitsLogicReelAutomation repo (reviewed 2026-12-01) can't render videos without its author's private engine, and it has no license. HIVE has most of the parts already (research, Kokoro voice, approvals, caps); rendering is the new part.

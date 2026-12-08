@@ -53,6 +53,13 @@ class HiveConfig(BaseModel):
     # Unset => "how's the channel going?" says what to set up.
     youtube_api_key: str | None = None
     youtube_channel: str | None = None
+    # RevenueCat (analyst connector): a v2 secret key with only the
+    # charts_metrics:overview:read permission, and the project id (proj_...).
+    # Unset => "how's revenue?" says what to set up. Currency: what money is
+    # reported in (RevenueCat converts).
+    revenuecat_api_key: str | None = None
+    revenuecat_project: str | None = None
+    revenuecat_currency: str = "USD"
     # Email send path: "outbox" writes .eml files to <data_dir>/outbox ($0, no
     # creds — you send them yourself); "smtp" sends for real via any provider.
     email_backend: str = "outbox"
@@ -150,6 +157,12 @@ class HiveConfig(BaseModel):
             kwargs["youtube_api_key"] = ytk
         if ytc := os.environ.get("HIVE_YOUTUBE_CHANNEL"):
             kwargs["youtube_channel"] = ytc
+        if rck := os.environ.get("HIVE_REVENUECAT_API_KEY"):
+            kwargs["revenuecat_api_key"] = rck
+        if rcp := os.environ.get("HIVE_REVENUECAT_PROJECT_ID"):
+            kwargs["revenuecat_project"] = rcp
+        if rcc := os.environ.get("HIVE_REVENUECAT_CURRENCY"):
+            kwargs["revenuecat_currency"] = rcc.strip().upper()
         if eb := os.environ.get("HIVE_EMAIL_BACKEND"):
             kwargs["email_backend"] = eb.lower()
         if ef := os.environ.get("HIVE_EMAIL_FROM"):
