@@ -29,6 +29,15 @@ aesthetic. The audience is English-speaking and global first, India second.
   long as they stay subscribed. This is the reason to join the waitlist now.
 - **No lifetime plan.**
 
+## Payments and support (draft: owner to confirm)
+- **Billing:** subscriptions are bought, renewed, cancelled and refunded
+  through Google Play (the App Store once the iPhone app is out).
+- **Cancelling:** in Google Play, then Payments & subscriptions, then
+  Subscriptions. A cancelled plan runs to the end of the period already paid.
+- **Refunds:** the owner decides each one. Nothing is promised in advance.
+- **Before launch (2027-01-12)** nobody can have paid yet; the waitlist is free.
+- **Support replies** come from the owner personally; HIVE only drafts them.
+
 ## How it grows
 - **The owner's own transformation content is the main marketing.** It is
   weekly progress toward the owner's target physique on Instagram Reels and YouTube

@@ -52,8 +52,8 @@ you'd say to HIVE and uses the cheapest path that can handle it:
    business has only one workflow, a plain statement goes straight to it.
 2. **One Haiku call, about $0.0003.** It answers a simple question from the
    business profile ("is the founding price ₹1,499?"), picks the workflow (gym
-   notes → `post_pack`, "find 10 creators" → `creator_outreach`), or asks you
-   one short question when it can't tell.
+   notes → `post_pack`, "find 10 creators" → `creator_outreach`, "a user
+   asked ..." → `support`), or asks you one short question when it can't tell.
 3. **A full job.** The workflow runs as before and stops at its approval card.
 
 The router never sends or publishes anything. Its Haiku call is filed as a
@@ -385,10 +385,21 @@ something → researched shortlist → you pick at a checkpoint,
   meaning a hook, shot list, on-screen text, caption and hashtags. It reads
   the reel library (`wiki/reels/top-reels.md`, refreshed by `hive reels`) and
   past packs from the vault.
-- **`creator_outreach`:** the Phase 2 workflow.
+- **`creator_outreach`:** finds small fitness creators and drafts a referral
+  offer for each (Phase 2).
+- **`support`:** drafts a reply to an app user's question or problem; you send
+  it (Phase 2). Paste their message with `/support <message>` on Telegram or
+  `hive ask -w support "<message>"`, or say "a user asked ..." and the router
+  picks it. An email bridge can drop `{"type": "support.question",
+  "raw_context": "<their message>", "reply_to": "<their address>",
+  "metadata": {"channel": "email"}}` in the inbox, and the card starts with
+  "Reply to: ...". Replies answer only from the profile, your notes in
+  `wiki/support/` and past approved replies (`outputs/support/`); anything
+  else is left as `[OWNER: ...]`. Refunds, account and data requests stay your
+  call. About $0.05 a reply on Sonnet, capped at $0.15.
 
 HIVE never posts or sends for Statura: every workflow ends on the owner's
-approval, and approved packs are filed to `outputs/post_pack/`.
+approval, and approved work is filed to `outputs/<workflow>/`.
 
 The demo uses a deterministic **stub model** so everything runs with zero API
 cost. Two ways to run on real Claude models — same model routing, effort and

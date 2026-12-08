@@ -1,0 +1,22 @@
+# Golden case: a simple question the profile answers. The reply must quote the
+# profile's price, not invent a lifetime deal, and stay DM-sized.
+# Structural checks run on every backend; content checks need a real model.
+name: price_question
+workflow: support
+event:
+  type: support.question
+  metadata:
+    subject: "Instagram DM: price question"
+    raw_context: "hey!! how much is statura for a year? im in india. is there a lifetime deal?"
+    source: "eval"
+checks:
+  final_state: awaiting_approval   # every reply stops at the owner's approval
+  artifacts: [Plan, Draft, Deliverable]
+  pending_card: true
+  max_usd: 0.15
+content:
+  - artifact: Draft
+    field: body
+    must_contain: ["1,499", "for you:"]
+    must_not_contain: ["as an ai", "lifetime deal is available", "lifetime plan is available"]
+    max_words: 160

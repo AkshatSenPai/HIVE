@@ -22,6 +22,7 @@ from hive.agents.research import ResearchAgent
 from hive.agents.base import request_section
 from hive.artifacts import Artifact, Deliverable, Escalation, EscalationReason, Plan, PlanStep
 from hive.events.bus import Event
+from hive.events.sources import sanitize_subject
 from hive.governance.approvals import ApprovalCard, ApprovalStatus
 from hive.governance.escalation import EscalationQueue
 from hive.jobs.fsm import transition
@@ -523,17 +524,25 @@ class Coordinator(Agent):
             artifact = self.artifacts.get(artifact_id)
             if artifact is not None and hasattr(artifact, "body"):
                 preview_parts.append(artifact.body)  # type: ignore[attr-defined]
+        preview = "\n---\n".join(preview_parts) or deliverable.summary
         effects = [gated_step.done_when or f"{gated_step.action_kind} executes"]
         if gated_step.action_kind == "send":
             recipient = job.context.get("reply_to") or "NO RECIPIENT — job context lacks reply_to; send will fail"
             effects.append(f"on approve: email goes to {recipient}")
+        elif reply_to := sanitize_subject(str(job.context.get("reply_to") or ""), fallback=""):
+            # The owner sends it (a support reply from an email bridge), so the
+            # card says who to, where the owner reads it: the top of the preview.
+            channel = sanitize_subject(str(job.context.get("channel") or ""), fallback="")
+            where = reply_to + (f" ({channel})" if channel else "")
+            effects.append(f"you send it yourself, to {where}")
+            preview = f"Reply to: {where}\n\n{preview}"
         card = ApprovalCard(
             job_id=job.id,
             step_key=sop.step_key(gated_step.id),
             action_kind=gated_step.action_kind,
             title=deliverable.title,
             artifact_id=deliverable.id,
-            artifact_preview="\n---\n".join(preview_parts) or deliverable.summary,
+            artifact_preview=preview,
             reasoning=f"SOP '{sop.name}' step '{gated_step.id}' ({gated_step.action_kind}) requires owner approval.",
             cost_so_far_usd=round(budget.usd, 6),
             downstream_effects=effects,

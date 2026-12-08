@@ -42,9 +42,10 @@ def gym_notes() -> Event:
 
 def test_adapter_shape():
     adapter = load_adapter(STATURA)
-    assert set(adapter.workflows) == {"post_pack", "creator_outreach"}
+    assert set(adapter.workflows) == {"post_pack", "creator_outreach", "support"}
     assert adapter.workflow_for_trigger("owner.request").name == "post_pack"
     assert adapter.workflow_for_trigger("outreach.batch").name == "creator_outreach"
+    assert adapter.workflow_for_trigger("support.question").name == "support"
     assert "No official anime art" in adapter.profile
     assert "₹1,499" in adapter.profile and "$39.99" in adapter.profile
 
@@ -66,7 +67,8 @@ def test_post_pack_budget_is_about_30_rupees(tmp_path):
     assert adapter.policies["budgets"]["global_daily"]["max_usd"] == 1.0
     coordinator = statura_runtime(tmp_path).coordinator
     caps = {name: coordinator._job_budget(sop).max_usd for name, sop in adapter.workflows.items()}
-    assert caps == {"post_pack": 0.32, "creator_outreach": 0.45}  # outreach fits one draft rework
+    assert caps == {"post_pack": 0.32, "creator_outreach": 0.45,  # outreach fits one draft rework
+                    "support": 0.15}
 
 
 def test_every_statura_workflow_sets_its_own_cap():

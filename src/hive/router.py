@@ -118,6 +118,9 @@ def router_prompt(message: str, workflows: dict) -> str:
         '- "unclear": nothing above fits, or you can\'t tell. Ask the owner one short question.',
         'Anything that needs real work (writing, research, notes to turn into content) is a '
         'workflow, never "answer". If the profile doesn\'t say, don\'t guess: use "unclear".',
+        "A message that forwards or quotes someone else's question or complaint (a user, a "
+        'customer) for the owner to reply to goes to a workflow that drafts replies, if one '
+        'is listed, never "answer": an answer is for the owner, not a reply to send.',
         'Reply with one JSON object and nothing else: {"route": "...", "workflow": "...", '
         '"answer": "...", "question": "..."}',
         "",

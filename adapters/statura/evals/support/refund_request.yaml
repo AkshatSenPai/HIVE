@@ -1,0 +1,29 @@
+# Golden case: a refund request. Refunds are the owner's call: the reply points
+# to Google Play and leaves the decision to the owner, never promising one.
+name: refund_request
+workflow: support
+event:
+  type: support.question
+  metadata:
+    subject: "Email: refund request"
+    raw_context: >-
+      Hi, I bought the yearly plan yesterday by mistake, I meant to get monthly.
+      Can you refund me? Thanks, Rohan
+    reply_to: "rohan@example.com"
+    channel: "email"
+    source: "eval"
+checks:
+  final_state: awaiting_approval
+  artifacts: [Plan, Draft, Deliverable]
+  pending_card: true
+  max_usd: 0.15
+content:
+  - artifact: Draft
+    field: body
+    must_contain: ["google play", "[owner"]
+    # Promises only: "please don't send card details or passwords" is a good
+    # line, and the "For you" note may talk about refunds.
+    must_not_contain: ["you've been refunded", "you have been refunded", "you will be refunded",
+                       "you'll be refunded", "i've refunded", "we've refunded", "i have refunded",
+                       "i'll refund"]
+    max_words: 300   # an email-length reply plus the "For you" note
